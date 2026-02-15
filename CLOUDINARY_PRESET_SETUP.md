@@ -93,3 +93,5 @@ If you're still having issues:
 2. Verify your cloud name is correct: `dqwm8wgg8`
 3. Make sure you have the correct permissions in your Cloudinary account
 
+
+

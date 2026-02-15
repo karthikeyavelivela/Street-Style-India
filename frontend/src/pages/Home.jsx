@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import Hero from '../components/home/Hero';
 import FeaturedCategories from '../components/home/FeaturedCategories';
+import VideoReels from '../components/home/VideoReels';
 import TrendingProducts from '../components/home/TrendingProducts';
 import WhyChooseSSI from '../components/home/WhyChooseSSI';
 import NewArrivals from '../components/home/NewArrivals';
@@ -37,6 +38,8 @@ const Home = () => {
                 return <Hero key={section._id} sectionData={section} />;
             case 'featured-categories':
                 return <FeaturedCategories key={section._id} sectionData={section} />;
+            case 'video-reels':
+                return <VideoReels key={section._id} />;
             case 'trending-products':
                 return <TrendingProducts key={section._id} sectionData={section} />;
             case 'why-choose':
@@ -51,8 +54,8 @@ const Home = () => {
                 return <ScrollingText key={section._id} sectionData={section} />;
             case 'custom':
                 return (
-                    <section 
-                        key={section._id} 
+                    <section
+                        key={section._id}
                         className="py-20 bg-white"
                         dangerouslySetInnerHTML={{ __html: section.content }}
                     />
@@ -68,6 +71,7 @@ const Home = () => {
             <>
                 <Hero />
                 <FeaturedCategories />
+                <VideoReels />
                 <TrendingProducts />
                 <WhyChooseSSI />
                 <NewArrivals />

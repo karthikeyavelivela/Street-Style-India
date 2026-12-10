@@ -1,9 +1,25 @@
 import ApiError from "../utils/ApiError.js";
 
 /**
- * Validates and REPLACES req.body/query/params with the parsed result,
- * so controllers only ever see known, coerced fields.
+ * Validates and REPLACES req.body/query/params with the parsed result, so
+ * controllers only ever see known, coerced fields.
+ *
+ * req.query is a lazy getter on Express 5, so it is redefined rather than
+ * mutated.
  */
+const assign = (req, key, data) => {
+    if (key === "query" || key === "params") {
+        Object.defineProperty(req, key, {
+            value: data,
+            writable: true,
+            configurable: true,
+            enumerable: true,
+        });
+    } else {
+        req[key] = data;
+    }
+};
+
 const validate = (schemas) => (req, res, next) => {
     for (const key of ["body", "query", "params"]) {
         const schema = schemas[key];
@@ -16,13 +32,7 @@ const validate = (schemas) => (req, res, next) => {
             }));
             return next(ApiError.badRequest("Please check the highlighted fields", details));
         }
-        if (key === "query") {
-            // req.query has only a getter on Express 5-style setups; assign fields instead.
-            Object.keys(req.query).forEach((k) => delete req.query[k]);
-            Object.assign(req.query, result.data);
-        } else {
-            req[key] = result.data;
-        }
+        assign(req, key, result.data);
     }
     return next();
 };

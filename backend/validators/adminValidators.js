@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { objectId, paginationSchema, phone } from "./common.js";
+import { objectId, paginationSchema, phone, zBool } from "./common.js";
 import { SECTION_TYPES } from "../models/HomePageSection.js";
 import { EXPENSE_CATEGORIES } from "../models/Expense.js";
 
@@ -14,7 +14,7 @@ export const listUsersSchema = {
 export const updateUserSchema = {
     params: z.object({ id: objectId }),
     body: z.object({
-        isBlocked: z.coerce.boolean().optional(),
+        isBlocked: zBool.optional(),
         role: z.enum(["user", "admin"]).optional(),
     }),
 };
@@ -33,8 +33,8 @@ export const sectionBody = z.object({
     title: z.string().trim().max(120).optional(),
     subtitle: z.string().trim().max(240).optional(),
     order: z.coerce.number().int().min(0).max(100).optional(),
-    isActive: z.coerce.boolean().optional(),
-    config: z.record(z.any()).optional(),
+    isActive: zBool.optional(),
+    config: z.record(z.string(), z.unknown()).optional(),
     slides: z.array(slide).max(10).optional(),
     categories: z
         .array(
@@ -58,7 +58,7 @@ export const sectionBody = z.object({
         .max(12)
         .optional(),
     content: z.string().max(5000).optional(),
-    styles: z.record(z.any()).optional(),
+    styles: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const createSectionSchema = { body: sectionBody };
@@ -153,12 +153,12 @@ export const expenseSchema = {
 
 export const dateRangeSchema = {
     query: z.object({
-        from: z.string().date().optional(),
-        to: z.string().date().optional(),
+        from: z.iso.date().optional(),
+        to: z.iso.date().optional(),
         keyword: z.string().trim().max(80).optional(),
         category: z.enum(EXPENSE_CATEGORIES).optional(),
         status: z.enum(["active", "inactive", "terminated"]).optional(),
-        lowStock: z.coerce.boolean().optional(),
+        lowStock: zBool.optional(),
         page: z.coerce.number().int().min(1).default(1),
         limit: z.coerce.number().int().min(1).max(100).default(20),
     }),

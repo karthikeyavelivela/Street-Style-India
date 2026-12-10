@@ -1,5 +1,13 @@
 import { z } from "zod";
 
+/**
+ * Query strings carry booleans as text. z.coerce.boolean() would turn the
+ * string "false" into true, so this parses the actual words.
+ */
+export const zBool = z
+    .union([z.boolean(), z.enum(["true", "false", "1", "0", ""])])
+    .transform((v) => v === true || v === "true" || v === "1");
+
 export const objectId = z
     .string()
     .regex(/^[0-9a-fA-F]{24}$/, "Invalid id");
@@ -32,7 +40,7 @@ export const addressSchema = z.object({
     state: z.string().trim().min(2).max(80),
     pincode,
     country: z.string().trim().max(80).optional().default("India"),
-    isDefault: z.coerce.boolean().optional(),
+    isDefault: zBool.optional(),
 });
 
 export const cartItemSchema = z.object({

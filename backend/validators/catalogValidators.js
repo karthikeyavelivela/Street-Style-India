@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { cartItemSchema, objectId, paginationSchema } from "./common.js";
+import { cartItemSchema, objectId, paginationSchema, zBool } from "./common.js";
 
 const sizeRow = z.object({
     size: z.string().trim().min(1).max(10),
@@ -26,9 +26,9 @@ export const productBody = z.object({
     variants: z.array(variant).max(20).default([]),
     lowStockThreshold: z.coerce.number().int().min(0).max(1000).optional(),
     sku: z.string().trim().max(40).optional(),
-    isActive: z.coerce.boolean().optional(),
-    featured: z.coerce.boolean().optional(),
-    trending: z.coerce.boolean().optional(),
+    isActive: zBool.optional(),
+    featured: zBool.optional(),
+    trending: zBool.optional(),
     tag: z.enum(["hot", "new", "sale", "others"]).optional(),
     tagColor: z.string().trim().max(20).optional(),
     metaTitle: z.string().trim().max(70).optional(),
@@ -42,7 +42,7 @@ export const bulkProductSchema = {
     body: z.object({
         ids: z.array(objectId).min(1, "Select at least one product").max(200),
         action: z.enum(["publish", "feature", "trend", "delete"]),
-        value: z.coerce.boolean().optional(),
+        value: zBool.optional(),
     }),
 };
 
@@ -54,10 +54,10 @@ export const listProductsSchema = {
         sizes: z.string().trim().max(100).optional(),
         minPrice: z.coerce.number().min(0).optional(),
         maxPrice: z.coerce.number().min(0).optional(),
-        featured: z.coerce.boolean().optional(),
-        trending: z.coerce.boolean().optional(),
-        inStock: z.coerce.boolean().optional(),
-        includeInactive: z.coerce.boolean().optional(),
+        featured: zBool.optional(),
+        trending: zBool.optional(),
+        inStock: zBool.optional(),
+        includeInactive: zBool.optional(),
         sort: z
             .enum(["latest", "oldest", "price-asc", "price-desc", "popular", "rating", "name"])
             .default("latest"),

@@ -15,14 +15,13 @@ const stockAdminSchema = new mongoose.Schema(
     { timestamps: true }
 );
 
-stockAdminSchema.pre("save", async function hashPin(next) {
-    if (!this.isModified("pin")) return next();
+stockAdminSchema.pre("save", async function hashPin() {
+    if (!this.isModified("pin")) return;
     if (!/^\d{6}$/.test(this.pin)) {
-        return next(new Error("PIN must be exactly 6 digits"));
+        throw new Error("PIN must be exactly 6 digits");
     }
     const salt = await bcrypt.genSalt(10);
     this.pin = await bcrypt.hash(this.pin, salt);
-    next();
 });
 
 stockAdminSchema.methods.matchPin = function matchPin(entered) {

@@ -1,12 +1,12 @@
 import { z } from "zod";
-import { addressSchema, cartItemSchema, objectId, paginationSchema } from "./common.js";
+import { addressSchema, cartItemSchema, objectId, paginationSchema, zBool } from "./common.js";
 import { ORDER_STATUSES } from "../models/Order.js";
 
 export const createOrderSchema = {
     body: z
         .object({
             paymentMethod: z.enum(["COD", "Razorpay"]).default("COD"),
-            useCart: z.coerce.boolean().default(true),
+            useCart: zBool.default(true),
             items: z.array(cartItemSchema).max(50).optional(),
             addressId: objectId.optional(),
             shippingAddress: addressSchema.omit({ label: true, isDefault: true }).optional(),
@@ -34,8 +34,8 @@ export const listAllOrdersSchema = {
         limit: z.coerce.number().int().min(1).max(100).default(20),
         status: z.enum(ORDER_STATUSES).optional(),
         paymentStatus: z.enum(["Pending", "Paid", "Failed", "Refunded"]).optional(),
-        from: z.string().date().optional(),
-        to: z.string().date().optional(),
+        from: z.iso.date().optional(),
+        to: z.iso.date().optional(),
         keyword: z.string().trim().max(80).optional(),
     }),
 };

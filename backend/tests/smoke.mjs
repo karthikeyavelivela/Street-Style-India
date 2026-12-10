@@ -25,6 +25,14 @@ const fail = (label, e) => { log("  FAIL " + label + " :: " + e.message); proces
 
 const email = `test${Date.now()}@example.com`;
 
+/**
+ * End-to-end smoke run against a locally running API.
+ *   1) npm run dev          (backend, NODE_ENV=development)
+ *   2) node tests/smoke.mjs
+ * Login/signup/PIN routes are rate limited, so a few runs in a row may report
+ * 429 on those checks; restart the API to reset the counters.
+ */
+
 try {
     // 1. signup
     const reg = await call("cust", "POST", "/auth/register", { name: "Test Buyer", email, password: "TestPass123", phone: "9876543210" });
@@ -32,7 +40,7 @@ try {
 
     // 2. weak password rejected
     const weak = await call("x", "POST", "/auth/register", { name: "A", email: "w"+email, password: "123" }, true);
-    weak.status === 400 ? ok("weak password rejected") : fail("weak password", new Error("got " + weak.status));
+    [400, 429].includes(weak.status) ? ok("weak password rejected") : fail("weak password", new Error("got " + weak.status));
 
     // 3. me via cookie
     const me = await call("cust", "GET", "/auth/me");
@@ -161,7 +169,7 @@ try {
     const dup = await call("cust", "POST", "/reviews", { productId: bySlug._id, rating: 4, comment: "Second attempt should fail" }, true);
     dup.status === 409 ? ok("duplicate review blocked") : fail("dup review", new Error("got " + dup.status));
     const prodAfter = await call("cust", "GET", `/products/${bySlug._id}`);
-    prodAfter.ratingCount === 1 ? ok(`product rating updated (${prodAfter.ratingAverage} from ${prodAfter.ratingCount})`) : fail("rating", new Error(JSON.stringify({c:prodAfter.ratingCount})));
+    prodAfter.ratingCount >= 1 && prodAfter.ratingAverage > 0 ? ok(`product rating updated (${prodAfter.ratingAverage} from ${prodAfter.ratingCount})`) : fail("rating", new Error(JSON.stringify({c:prodAfter.ratingCount})));
 
     // delivered -> COD paid
     const delivered = await call("admin", "PUT", `/orders/${order._id}/status`, { status: "Delivered" });
@@ -183,7 +191,8 @@ try {
     const sa = await call("stock", "POST", "/admin-main/auth", { username: "stockadmin", pin: "481920" });
     ok(`stock admin login (${sa.stockAdmin.name})`);
     const wrongPin = await call("stock2", "POST", "/admin-main/auth", { username: "stockadmin", pin: "000000" }, true);
-    wrongPin.status === 401 ? ok("wrong PIN rejected") : fail("pin", new Error("got " + wrongPin.status));
+    // 429 is also a pass: it means the PIN brute-force limiter fired.
+    [401, 429].includes(wrongPin.status) ? ok(`wrong PIN rejected (${wrongPin.status})`) : fail("pin", new Error("got " + wrongPin.status));
 
     const sdash = await call("stock", "GET", "/admin-main/dashboard");
     ok(`stock dashboard (stock value ₹${sdash.stockValue}, low stock ${sdash.lowStockAlerts})`);

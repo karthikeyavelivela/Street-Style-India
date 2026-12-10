@@ -4,7 +4,7 @@ import helmet from "helmet";
 import compression from "compression";
 import cookieParser from "cookie-parser";
 import morgan from "morgan";
-import mongoSanitize from "express-mongo-sanitize";
+import sanitize from "./middleware/sanitize.js";
 import mongoose from "mongoose";
 
 import env from "./config/env.js";
@@ -66,7 +66,7 @@ const buildApp = () => {
     app.use(express.json({ limit: "1mb" }));
     app.use(express.urlencoded({ extended: true, limit: "1mb" }));
     app.use(cookieParser());
-    app.use(mongoSanitize({ allowDots: true }));
+    app.use(sanitize);
     if (!env.isTest) app.use(morgan(env.isProd ? "combined" : "dev"));
 
     /**

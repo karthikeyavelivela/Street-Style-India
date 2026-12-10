@@ -85,13 +85,12 @@ productSchema.methods.recalculateStock = function recalculateStock() {
     return this;
 };
 
-productSchema.pre("save", function beforeSave(next) {
+productSchema.pre("save", async function beforeSave() {
     if (!this.slug || this.isModified("name")) {
         const base = slugify(this.name);
         this.slug = `${base}-${String(this._id).slice(-6)}`;
     }
     this.recalculateStock();
-    next();
 });
 
 export { slugify };

@@ -1,25 +1,43 @@
 import express from "express";
 import {
-    getProducts,
-    getProductById,
+    bulkUpdateProducts,
     createProduct,
-    updateProduct,
     deleteProduct,
-    getProductMeta
+    getProductById,
+    getProductMeta,
+    getProducts,
+    getRelatedProducts,
+    updateProduct,
 } from "../controllers/productController.js";
-import { protect, admin } from "../middleware/authMiddleware.js";
+import { optionalAuth, protect, requireAdmin } from "../middleware/auth.js";
+import validate from "../middleware/validate.js";
+import {
+    bulkProductSchema,
+    createProductSchema,
+    idOrSlugParam,
+    listProductsSchema,
+    updateProductSchema,
+} from "../validators/catalogValidators.js";
+import { z } from "zod";
+import { objectId } from "../validators/common.js";
 
 const router = express.Router();
 
-router.route("/")
-    .get(getProducts)
-    .post(protect, admin, createProduct);
-
+router.get("/", optionalAuth, validate(listProductsSchema), getProducts);
 router.get("/meta", getProductMeta);
+router.post("/bulk", protect, requireAdmin, validate(bulkProductSchema), bulkUpdateProducts);
+router.post("/", protect, requireAdmin, validate(createProductSchema), createProduct);
 
-router.route("/:id")
-    .get(getProductById)
-    .put(protect, admin, updateProduct)
-    .delete(protect, admin, deleteProduct);
+router.get("/:idOrSlug", optionalAuth, validate(idOrSlugParam), getProductById);
+router.get("/:idOrSlug/related", validate(idOrSlugParam), getRelatedProducts);
+
+router.put("/:id", protect, requireAdmin, validate(updateProductSchema), updateProduct);
+router.delete(
+    "/:id",
+    protect,
+    requireAdmin,
+    validate({ params: z.object({ id: objectId }) }),
+    deleteProduct
+);
 
 export default router;

@@ -1,617 +1,698 @@
-import jwt from "jsonwebtoken";
-import StockAdmin from "../models/StockAdmin.js";
-import Product from "../models/Product.js";
-import Employee from "../models/Employee.js";
 import Department from "../models/Department.js";
+import Employee from "../models/Employee.js";
 import Expense from "../models/Expense.js";
 import OfflineSale from "../models/OfflineSale.js";
+import Product from "../models/Product.js";
+import StockAdmin from "../models/StockAdmin.js";
+import StockMovement from "../models/StockMovement.js";
+import ApiError from "../utils/ApiError.js";
+import asyncHandler from "../utils/asyncHandler.js";
+import { createUploadSignature } from "../utils/cloudinaryUpload.js";
+import { clearStockAdminCookie, setStockAdminCookie } from "../utils/tokens.js";
 
-// Generate JWT Token for Stock Admin
-const generateToken = (id) => {
-    return jwt.sign({ id, type: 'stockAdmin' }, process.env.JWT_SECRET, {
-        expiresIn: '30d',
+const MAX_FAILED = 5;
+const LOCK_MINUTES = 15;
+
+const startOfDay = (d = new Date()) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+
+const actorOf = (req) => ({ type: "stockAdmin", id: req.stockAdmin._id, name: req.stockAdmin.name });
+
+/* ----------------------------------- auth ------------------------------------ */
+
+// @desc  Sign in with username + 6-digit PIN
+// @route POST /api/admin-main/auth
+export const authenticateStockAdmin = asyncHandler(async (req, res) => {
+    const { username, pin } = req.body;
+
+    const stockAdmin = await StockAdmin.findOne({ username, isActive: true }).select("+pin");
+    if (!stockAdmin) throw ApiError.unauthorized("Username or PIN is incorrect");
+
+    if (stockAdmin.isLocked()) {
+        throw ApiError.forbidden(
+            `Too many wrong PINs. Try again after ${stockAdmin.lockedUntil.toLocaleTimeString()}.`
+        );
+    }
+
+    if (!(await stockAdmin.matchPin(pin))) {
+        stockAdmin.failedAttempts = (stockAdmin.failedAttempts || 0) + 1;
+        if (stockAdmin.failedAttempts >= MAX_FAILED) {
+            stockAdmin.lockedUntil = new Date(Date.now() + LOCK_MINUTES * 60 * 1000);
+            stockAdmin.failedAttempts = 0;
+        }
+        await stockAdmin.save({ validateModifiedOnly: true });
+        throw ApiError.unauthorized("Username or PIN is incorrect");
+    }
+
+    stockAdmin.failedAttempts = 0;
+    stockAdmin.lockedUntil = undefined;
+    stockAdmin.lastLogin = new Date();
+    await stockAdmin.save({ validateModifiedOnly: true });
+
+    setStockAdminCookie(res, stockAdmin);
+    res.json({ stockAdmin: { _id: stockAdmin._id, name: stockAdmin.name, username: stockAdmin.username } });
+});
+
+// @route POST /api/admin-main/logout
+export const logoutStockAdmin = asyncHandler(async (req, res) => {
+    clearStockAdminCookie(res);
+    res.json({ message: "Signed out" });
+});
+
+// @route GET /api/admin-main/me
+export const stockAdminMe = asyncHandler(async (req, res) => {
+    res.json({
+        stockAdmin: {
+            _id: req.stockAdmin._id,
+            name: req.stockAdmin.name,
+            username: req.stockAdmin.username,
+        },
     });
-};
+});
 
-// @desc    Authenticate stock admin with PIN
-// @route   POST /api/admin-main/auth
-// @access  Public
-export const authenticateStockAdmin = async (req, res) => {
-    try {
-        const { pin } = req.body;
-
-        // Validate PIN format
-        if (!pin) {
-            return res.status(400).json({ message: 'PIN is required' });
-        }
-        
-        // Check if PIN is exactly 6 digits
-        if (typeof pin !== 'string' || pin.length !== 6 || !/^\d{6}$/.test(pin)) {
-            return res.status(400).json({ message: 'Please provide a valid 6-digit numeric PIN' });
-        }
-
-        // Find stock admin
-        const stockAdmin = await StockAdmin.findOne({ isActive: true });
-
-        if (!stockAdmin) {
-            return res.status(404).json({ message: 'Stock admin not found. Please run: npm run seed:stock' });
-        }
-
-        // Check if PIN is set
-        if (!stockAdmin.pin) {
-            return res.status(500).json({ message: 'Stock admin PIN not configured properly' });
-        }
-
-        // Verify PIN
-        let isMatch;
-        try {
-            isMatch = await stockAdmin.matchPin(pin);
-        } catch (pinError) {
-            console.error('PIN verification error:', pinError);
-            return res.status(500).json({ message: 'Error verifying PIN', error: pinError.message });
-        }
-
-        if (!isMatch) {
-            return res.status(401).json({ message: 'Invalid PIN' });
-        }
-
-        // Update last login
-        stockAdmin.lastLogin = new Date();
-        await stockAdmin.save();
-
-        let token;
-        try {
-            if (!process.env.JWT_SECRET) {
-                throw new Error('JWT_SECRET is not defined in environment variables');
-            }
-            token = generateToken(stockAdmin._id);
-        } catch (tokenError) {
-            console.error('Token generation error:', tokenError);
-            return res.status(500).json({ message: 'Error generating token', error: tokenError.message });
-        }
-
-        res.json({
-            _id: stockAdmin._id,
-            name: stockAdmin.name,
-            token: token,
-        });
-    } catch (error) {
-        console.error('Stock Admin Auth Error:', error);
-        res.status(500).json({ 
-            message: error.message || 'Internal server error',
-            error: process.env.NODE_ENV === 'development' ? error.stack : undefined
-        });
+// @route POST /api/admin-main/change-pin
+export const changePin = asyncHandler(async (req, res) => {
+    const stockAdmin = await StockAdmin.findById(req.stockAdmin._id).select("+pin");
+    if (!(await stockAdmin.matchPin(req.body.currentPin))) {
+        throw ApiError.badRequest("Your current PIN is incorrect");
     }
-};
+    stockAdmin.pin = req.body.pin;
+    await stockAdmin.save();
+    clearStockAdminCookie(res);
+    res.json({ message: "PIN updated. Please sign in again." });
+});
 
-// @desc    Get admin-main dashboard stats
-// @route   GET /api/admin-main/dashboard
-// @access  Private/StockAdmin
-export const getDashboardStats = async (req, res) => {
-    try {
-        const totalProducts = await Product.countDocuments();
-        const totalEmployees = await Employee.countDocuments({ status: 'active' });
-        
-        // Calculate total offline sales
-        const offlineSalesData = await OfflineSale.aggregate([
+/* --------------------------------- dashboard --------------------------------- */
+
+// @route GET /api/admin-main/dashboard
+export const getDashboardStats = asyncHandler(async (req, res) => {
+    const today = startOfDay();
+    const weekAgo = new Date(today.getTime() - 6 * 86400000);
+    const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
+
+    const salesSince = (since) => [
+        { $match: { date: { $gte: since } } },
+        { $group: { _id: null, revenue: { $sum: "$total" }, units: { $sum: "$quantity" }, count: { $sum: 1 } } },
+    ];
+
+    const [
+        totalProducts,
+        totalEmployees,
+        allSales,
+        todaySales,
+        weekSales,
+        monthSales,
+        allExpenses,
+        monthExpenses,
+        expenseByCategory,
+        stockAgg,
+        lowStock,
+        dailySeries,
+        topSellers,
+    ] = await Promise.all([
+        Product.countDocuments(),
+        Employee.countDocuments({ status: "active" }),
+        OfflineSale.aggregate([
+            { $group: { _id: null, revenue: { $sum: "$total" }, units: { $sum: "$quantity" } } },
+        ]),
+        OfflineSale.aggregate(salesSince(today)),
+        OfflineSale.aggregate(salesSince(weekAgo)),
+        OfflineSale.aggregate(salesSince(monthStart)),
+        Expense.aggregate([{ $group: { _id: null, total: { $sum: "$amount" } } }]),
+        Expense.aggregate([
+            { $match: { date: { $gte: monthStart } } },
+            { $group: { _id: null, total: { $sum: "$amount" } } },
+        ]),
+        Expense.aggregate([
+            { $match: { date: { $gte: monthStart } } },
+            { $group: { _id: "$category", value: { $sum: "$amount" } } },
+            { $project: { _id: 0, name: "$_id", value: 1 } },
+        ]),
+        Product.aggregate([
             {
                 $group: {
                     _id: null,
-                    totalSales: { $sum: '$total' },
-                    totalQuantity: { $sum: '$quantity' }
-                }
-            }
-        ]);
-        const totalOfflineSales = offlineSalesData[0]?.totalSales || 0;
-        const totalOfflineQuantity = offlineSalesData[0]?.totalQuantity || 0;
-
-        // Calculate total expenses
-        const expensesData = await Expense.aggregate([
-            {
-                $group: {
-                    _id: null,
-                    totalExpenses: { $sum: '$amount' }
-                }
-            }
-        ]);
-        const totalExpenses = expensesData[0]?.totalExpenses || 0;
-
-        // Calculate current stock
-        const products = await Product.find();
-        const totalStock = products.reduce((sum, p) => sum + (p.totalStock || 0), 0);
-        const availableStock = products.reduce((sum, p) => sum + (p.availableStock || 0), 0);
-
-        // Low stock alerts (products with availableStock < 10)
-        const lowStockProducts = products.filter(p => (p.availableStock || 0) < 10).length;
-
-        // Monthly expenses
-        const now = new Date();
-        const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-        const monthlyExpenses = await Expense.aggregate([
-            {
-                $match: {
-                    date: { $gte: monthStart }
-                }
+                    totalStock: { $sum: "$totalStock" },
+                    availableStock: { $sum: "$availableStock" },
+                    onlineSales: { $sum: "$onlineSales" },
+                    offlineSales: { $sum: "$offlineSales" },
+                    stockValue: { $sum: { $multiply: ["$availableStock", "$price"] } },
+                },
             },
+        ]),
+        Product.find({ $expr: { $lte: ["$availableStock", "$lowStockThreshold"] } })
+            .select("name images availableStock lowStockThreshold category price")
+            .sort({ availableStock: 1 })
+            .limit(15),
+        OfflineSale.aggregate([
+            { $match: { date: { $gte: weekAgo } } },
             {
                 $group: {
-                    _id: null,
-                    total: { $sum: '$amount' }
-                }
-            }
-        ]);
-        const monthlyExpensesTotal = monthlyExpenses[0]?.total || 0;
+                    _id: { $dateToString: { format: "%Y-%m-%d", date: "$date" } },
+                    revenue: { $sum: "$total" },
+                    units: { $sum: "$quantity" },
+                },
+            },
+            { $sort: { _id: 1 } },
+        ]),
+        OfflineSale.aggregate([
+            { $group: { _id: "$productName", units: { $sum: "$quantity" }, revenue: { $sum: "$total" } } },
+            { $sort: { units: -1 } },
+            { $limit: 8 },
+        ]),
+    ]);
 
-        res.json({
-            totalProducts,
-            totalEmployees,
-            totalOfflineSales,
-            totalOfflineQuantity,
-            totalExpenses,
-            monthlyExpenses: monthlyExpensesTotal,
-            totalStock,
-            availableStock,
-            lowStockAlerts: lowStockProducts,
+    res.json({
+        totalProducts,
+        totalEmployees,
+        totalOfflineSales: allSales[0]?.revenue || 0,
+        totalOfflineQuantity: allSales[0]?.units || 0,
+        todaySales: todaySales[0]?.revenue || 0,
+        todayUnits: todaySales[0]?.units || 0,
+        weekSales: weekSales[0]?.revenue || 0,
+        monthSales: monthSales[0]?.revenue || 0,
+        totalExpenses: allExpenses[0]?.total || 0,
+        monthlyExpenses: monthExpenses[0]?.total || 0,
+        expenseByCategory,
+        totalStock: stockAgg[0]?.totalStock || 0,
+        availableStock: stockAgg[0]?.availableStock || 0,
+        onlineSalesUnits: stockAgg[0]?.onlineSales || 0,
+        offlineSalesUnits: stockAgg[0]?.offlineSales || 0,
+        stockValue: Math.round(stockAgg[0]?.stockValue || 0),
+        lowStockAlerts: lowStock.length,
+        lowStockProducts: lowStock,
+        salesSeries: dailySeries.map((d) => ({ name: d._id.slice(5), revenue: d.revenue, units: d.units })),
+        topSellers,
+        profitThisMonth: (monthSales[0]?.revenue || 0) - (monthExpenses[0]?.total || 0),
+    });
+});
+
+/* ---------------------------------- products --------------------------------- */
+
+// @route GET /api/admin-main/products
+export const getProducts = asyncHandler(async (req, res) => {
+    const { keyword, lowStock, page = 1, limit = 20 } = req.query;
+
+    const filter = {};
+    if (keyword) {
+        const rx = new RegExp(String(keyword).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+        filter.$or = [{ name: rx }, { category: rx }, { sku: rx }, { "variants.color": rx }];
+    }
+    if (lowStock) filter.$expr = { $lte: ["$availableStock", "$lowStockThreshold"] };
+
+    const [products, total] = await Promise.all([
+        Product.find(filter)
+            .sort({ createdAt: -1 })
+            .skip((page - 1) * limit)
+            .limit(limit),
+        Product.countDocuments(filter),
+    ]);
+
+    const sales = await OfflineSale.aggregate([
+        { $match: { productId: { $in: products.map((p) => p._id) } } },
+        { $group: { _id: "$productId", units: { $sum: "$quantity" }, revenue: { $sum: "$total" } } },
+    ]);
+    const salesMap = new Map(sales.map((s) => [String(s._id), s]));
+
+    res.json({
+        products: products.map((p) => ({
+            ...p.toObject(),
+            offlineSalesTotal: salesMap.get(String(p._id))?.units || 0,
+            offlineRevenueTotal: salesMap.get(String(p._id))?.revenue || 0,
+        })),
+        page,
+        limit,
+        total,
+        pages: Math.max(1, Math.ceil(total / limit)),
+    });
+});
+
+// @route POST /api/admin-main/products
+export const createProduct = asyncHandler(async (req, res) => {
+    const product = new Product(req.body);
+    await product.save();
+    await StockMovement.create({
+        productId: product._id,
+        productName: product.name,
+        type: "in",
+        quantity: product.totalStock,
+        reason: "Product created in stock panel",
+        ...{ actorType: "stockAdmin", actorId: req.stockAdmin._id, actorName: req.stockAdmin.name },
+    });
+    res.status(201).json(product);
+});
+
+// @route PUT /api/admin-main/products/:id
+export const updateProduct = asyncHandler(async (req, res) => {
+    const product = await Product.findById(req.params.id);
+    if (!product) throw ApiError.notFound("Product not found");
+
+    const before = product.totalStock;
+    Object.assign(product, req.body);
+    await product.save();
+
+    if (product.totalStock !== before) {
+        await StockMovement.create({
+            productId: product._id,
+            productName: product.name,
+            type: "adjust",
+            quantity: product.totalStock - before,
+            reason: "Edited in stock panel",
+            actorType: "stockAdmin",
+            actorId: req.stockAdmin._id,
+            actorName: req.stockAdmin.name,
         });
-    } catch (error) {
-        res.status(500).json({ message: error.message });
     }
-};
 
-// @desc    Get all products with stock info and offline sales
-// @route   GET /api/admin-main/products
-// @access  Private/StockAdmin
-export const getProducts = async (req, res) => {
-    try {
-        const products = await Product.find().sort({ createdAt: -1 });
-        
-        // Get offline sales totals for each product
-        const offlineSalesData = await OfflineSale.aggregate([
-            {
-                $group: {
-                    _id: '$productId',
-                    totalOfflineSales: { $sum: '$quantity' },
-                    totalOfflineRevenue: { $sum: '$total' }
-                }
-            }
-        ]);
+    res.json(product);
+});
 
-        // Create a map for quick lookup
-        const salesMap = {};
-        offlineSalesData.forEach(sale => {
-            salesMap[sale._id.toString()] = {
-                quantity: sale.totalOfflineSales,
-                revenue: sale.totalOfflineRevenue
-            };
+// @route DELETE /api/admin-main/products/:id
+export const deleteProduct = asyncHandler(async (req, res) => {
+    const product = await Product.findByIdAndDelete(req.params.id);
+    if (!product) throw ApiError.notFound("Product not found");
+    res.json({ message: "Product deleted", _id: req.params.id });
+});
+
+/**
+ * Stock in / out / adjust / damage, per variant when a size+colour is given.
+ * @route PUT /api/admin-main/products/:id/stock
+ */
+export const updateProductStock = asyncHandler(async (req, res) => {
+    const { action, quantity, size, color, reason } = req.body;
+
+    const product = await Product.findById(req.params.id);
+    if (!product) throw ApiError.notFound("Product not found");
+
+    const applyToVariant = (delta) => {
+        const variant = product.variants.find((v) => v.color === color);
+        if (!variant) throw ApiError.badRequest(`No "${color}" variant on this product`);
+        const sizeObj = variant.sizes.find((s) => s.size === size);
+        if (!sizeObj) throw ApiError.badRequest(`No size "${size}" in ${color}`);
+        const next = (sizeObj.stock || 0) + delta;
+        if (next < 0) throw ApiError.badRequest(`Only ${sizeObj.stock} in stock for ${color} / ${size}`);
+        sizeObj.stock = next;
+    };
+
+    const spreadAcrossVariants = (delta) => {
+        if (!product.variants.length) {
+            product.totalStock = Math.max(0, (product.totalStock || 0) + delta);
+            return;
+        }
+        const rows = product.variants.flatMap((v) => v.sizes);
+        if (!rows.length) return;
+        const per = Math.floor(Math.abs(delta) / rows.length) || 0;
+        let left = Math.abs(delta) - per * rows.length;
+        rows.forEach((row) => {
+            let share = per + (left > 0 ? 1 : 0);
+            if (left > 0) left -= 1;
+            row.stock = Math.max(0, (row.stock || 0) + (delta >= 0 ? share : -share));
         });
+    };
 
-        // Add offline sales data to products
-        const productsWithSales = products.map(product => {
-            const sales = salesMap[product._id.toString()] || { quantity: 0, revenue: 0 };
-            return {
-                ...product.toObject(),
-                offlineSalesTotal: sales.quantity,
-                offlineRevenueTotal: sales.revenue
-            };
+    let movementType = action;
+    switch (action) {
+        case "in":
+            if (size && color) applyToVariant(quantity);
+            else spreadAcrossVariants(quantity);
+            break;
+        case "out":
+        case "damage":
+            if (size && color) applyToVariant(-quantity);
+            else spreadAcrossVariants(-quantity);
+            break;
+        case "adjust": {
+            // Sets the absolute stock for one variant row, or the whole product.
+            if (size && color) {
+                const variant = product.variants.find((v) => v.color === color);
+                const sizeObj = variant?.sizes.find((s) => s.size === size);
+                if (!sizeObj) throw ApiError.badRequest(`No size "${size}" in ${color}`);
+                sizeObj.stock = quantity;
+            } else {
+                const rows = product.variants.flatMap((v) => v.sizes);
+                if (rows.length) {
+                    const per = Math.floor(quantity / rows.length);
+                    let left = quantity - per * rows.length;
+                    rows.forEach((row) => {
+                        row.stock = per + (left > 0 ? 1 : 0);
+                        if (left > 0) left -= 1;
+                    });
+                } else {
+                    product.totalStock = quantity;
+                }
+            }
+            break;
+        }
+        case "offline_sale": {
+            if (size && color) applyToVariant(-quantity);
+            else spreadAcrossVariants(-quantity);
+            product.offlineSales = (product.offlineSales || 0) + quantity;
+            movementType = "offline-sale";
+            break;
+        }
+        default:
+            throw ApiError.badRequest("Unknown stock action");
+    }
+
+    await product.save();
+
+    await StockMovement.create({
+        productId: product._id,
+        productName: product.name,
+        type: movementType === "in" ? "in" : movementType === "adjust" ? "adjust" : movementType,
+        quantity: action === "in" ? quantity : action === "adjust" ? quantity : -quantity,
+        size,
+        color,
+        reason: reason || action,
+        actorType: "stockAdmin",
+        actorId: req.stockAdmin._id,
+        actorName: req.stockAdmin.name,
+    });
+
+    if (action === "offline_sale") {
+        const price = req.body.price ?? product.price;
+        await OfflineSale.create({
+            productId: product._id,
+            productName: product.name,
+            quantity,
+            price,
+            total: price * quantity,
+            color,
+            size,
+            customerName: req.body.customerName,
+            customerPhone: req.body.customerPhone,
+            paymentMode: req.body.paymentMode || "Cash",
+            addedBy: req.stockAdmin._id,
+            notes: reason || "Offline sale",
         });
-
-        res.json(productsWithSales);
-    } catch (error) {
-        res.status(500).json({ message: error.message });
     }
-};
 
-// @desc    Create a product (from admin-main)
-// @route   POST /api/admin-main/products
-// @access  Private/StockAdmin
-export const createProduct = async (req, res) => {
-    try {
-        const productData = req.body;
-        
-        // Ensure stock fields are initialized
-        if (!productData.totalStock) productData.totalStock = 0;
-        if (!productData.onlineSales) productData.onlineSales = 0;
-        if (!productData.offlineSales) productData.offlineSales = 0;
-        
-        // Sync variant stock with totalStock if variants exist
-        if (productData.variants && productData.variants.length > 0) {
-            const totalVariantStock = productData.variants.reduce((sum, variant) => {
-                return sum + (variant.sizes || []).reduce((sizeSum, size) => {
-                    return sizeSum + (size.stock || 0);
-                }, 0);
-            }, 0);
-            
-            // If totalStock is set but variants don't have stock, distribute it
-            if (productData.totalStock > 0 && totalVariantStock === 0) {
-                // Distribute totalStock across variants (simple distribution)
-                const stockPerVariant = Math.floor(productData.totalStock / productData.variants.length);
-                productData.variants.forEach(variant => {
-                    variant.sizes.forEach(size => {
-                        size.stock = stockPerVariant;
-                    });
-                });
-            }
-        }
-        
-        productData.availableStock = productData.totalStock - productData.onlineSales - productData.offlineSales;
-        
-        const product = new Product(productData);
-        const createdProduct = await product.save();
-        res.status(201).json(createdProduct);
-    } catch (error) {
-        res.status(400).json({ message: error.message });
+    res.json(product);
+});
+
+// @route GET /api/admin-main/products/:id/movements
+export const getStockMovements = asyncHandler(async (req, res) => {
+    const movements = await StockMovement.find({ productId: req.params.id })
+        .sort({ createdAt: -1 })
+        .limit(100);
+    res.json(movements);
+});
+
+/* -------------------------------- offline sales ------------------------------- */
+
+// @route GET /api/admin-main/sales
+export const getOfflineSales = asyncHandler(async (req, res) => {
+    const { from, to, keyword, page = 1, limit = 20 } = req.query;
+
+    const filter = {};
+    if (from || to) {
+        filter.date = {};
+        if (from) filter.date.$gte = new Date(from);
+        if (to) filter.date.$lte = new Date(`${to}T23:59:59.999Z`);
     }
-};
-
-// @desc    Update a product (from admin-main)
-// @route   PUT /api/admin-main/products/:id
-// @access  Private/StockAdmin
-export const updateProduct = async (req, res) => {
-    try {
-        const product = await Product.findById(req.params.id);
-        
-        if (!product) {
-            return res.status(404).json({ message: 'Product not found' });
-        }
-
-        // Update product fields
-        Object.assign(product, req.body);
-        
-        // Sync variant stock with totalStock if totalStock changed
-        if (req.body.totalStock !== undefined && product.variants && product.variants.length > 0) {
-            const totalVariantStock = product.variants.reduce((sum, variant) => {
-                return sum + (variant.sizes || []).reduce((sizeSum, size) => {
-                    return sizeSum + (size.stock || 0);
-                }, 0);
-            }, 0);
-            
-            // If totalStock is set but variants don't have stock, distribute it
-            if (product.totalStock > 0 && totalVariantStock === 0) {
-                const stockPerVariant = Math.floor(product.totalStock / product.variants.length);
-                product.variants.forEach(variant => {
-                    variant.sizes.forEach(size => {
-                        if (!size.stock || size.stock === 0) {
-                            size.stock = stockPerVariant;
-                        }
-                    });
-                });
-            }
-        }
-        
-        // Recalculate available stock
-        product.availableStock = (product.totalStock || 0) - (product.onlineSales || 0) - (product.offlineSales || 0);
-        
-        const updatedProduct = await product.save();
-        res.json(updatedProduct);
-    } catch (error) {
-        res.status(400).json({ message: error.message });
+    if (keyword) {
+        const rx = new RegExp(String(keyword).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+        filter.$or = [{ productName: rx }, { customerName: rx }, { customerPhone: rx }];
     }
-};
 
-// @desc    Delete a product (from admin-main)
-// @route   DELETE /api/admin-main/products/:id
-// @access  Private/StockAdmin
-export const deleteProduct = async (req, res) => {
-    try {
-        const product = await Product.findById(req.params.id);
-        
-        if (!product) {
-            return res.status(404).json({ message: 'Product not found' });
-        }
+    const [sales, total, totals] = await Promise.all([
+        OfflineSale.find(filter)
+            .populate("productId", "name images")
+            .populate("addedBy", "name")
+            .sort({ date: -1 })
+            .skip((page - 1) * limit)
+            .limit(limit),
+        OfflineSale.countDocuments(filter),
+        OfflineSale.aggregate([
+            { $match: filter },
+            { $group: { _id: null, revenue: { $sum: "$total" }, units: { $sum: "$quantity" } } },
+        ]),
+    ]);
 
-        await Product.findByIdAndDelete(req.params.id);
-        res.json({ message: 'Product deleted successfully' });
-    } catch (error) {
-        res.status(500).json({ message: error.message });
+    res.json({
+        sales,
+        page,
+        limit,
+        total,
+        pages: Math.max(1, Math.ceil(total / limit)),
+        revenue: totals[0]?.revenue || 0,
+        units: totals[0]?.units || 0,
+    });
+});
+
+/**
+ * Records an offline sale and takes the stock off the shelf in one step.
+ * @route POST /api/admin-main/sales
+ */
+export const createOfflineSale = asyncHandler(async (req, res) => {
+    const { productId, quantity, size, color, price, customerName, customerPhone, paymentMode, notes } =
+        req.body;
+
+    const product = await Product.findById(productId);
+    if (!product) throw ApiError.notFound("Product not found");
+
+    const variant = product.variants.find((v) => v.color === color);
+    const sizeObj = variant?.sizes.find((s) => s.size === size);
+    if (!sizeObj) throw ApiError.badRequest(`${product.name} has no ${color} / ${size}`);
+    if ((sizeObj.stock || 0) < quantity) {
+        throw ApiError.badRequest(`Only ${sizeObj.stock} left in ${color} / ${size}`);
     }
-};
 
-// @desc    Update product stock (offline sales or manual adjustment)
-// @route   PUT /api/admin-main/products/:id/stock
-// @access  Private/StockAdmin
-export const updateProductStock = async (req, res) => {
-    try {
-        const { id } = req.params;
-        const { action, quantity, reason } = req.body; // action: 'add', 'remove', 'adjust', 'damage'
+    sizeObj.stock -= quantity;
+    product.offlineSales = (product.offlineSales || 0) + quantity;
+    await product.save();
 
-        const product = await Product.findById(id);
-        if (!product) {
-            return res.status(404).json({ message: 'Product not found' });
-        }
+    const unitPrice = price ?? Math.round(product.price * (1 - (product.discount || 0) / 100));
+    const sale = await OfflineSale.create({
+        productId: product._id,
+        productName: product.name,
+        quantity,
+        price: unitPrice,
+        total: unitPrice * quantity,
+        size,
+        color,
+        customerName,
+        customerPhone,
+        paymentMode: paymentMode || "Cash",
+        addedBy: req.stockAdmin._id,
+        notes,
+    });
 
-        switch (action) {
-            case 'add':
-                product.totalStock = (product.totalStock || 0) + quantity;
-                // Also update variant stock if variants exist
-                if (product.variants && product.variants.length > 0) {
-                    const stockPerVariant = Math.floor(quantity / product.variants.length);
-                    product.variants.forEach(variant => {
-                        variant.sizes.forEach(size => {
-                            size.stock = (size.stock || 0) + stockPerVariant;
-                        });
-                    });
-                }
-                break;
-            case 'remove':
-            case 'damage':
-                product.totalStock = Math.max(0, (product.totalStock || 0) - quantity);
-                // Update variant stock proportionally
-                if (product.variants && product.variants.length > 0) {
-                    const currentTotal = product.totalStock;
-                    const newTotal = Math.max(0, currentTotal - quantity);
-                    const ratio = currentTotal > 0 ? newTotal / currentTotal : 0;
-                    product.variants.forEach(variant => {
-                        variant.sizes.forEach(size => {
-                            size.stock = Math.floor((size.stock || 0) * ratio);
-                        });
-                    });
-                }
-                break;
-            case 'adjust':
-                product.totalStock = quantity;
-                // Distribute new total stock across variants
-                if (product.variants && product.variants.length > 0) {
-                    const stockPerVariant = Math.floor(quantity / product.variants.length);
-                    product.variants.forEach(variant => {
-                        variant.sizes.forEach(size => {
-                            size.stock = stockPerVariant;
-                        });
-                    });
-                }
-                break;
-            case 'offline_sale':
-                product.offlineSales = (product.offlineSales || 0) + quantity;
-                break;
-            default:
-                return res.status(400).json({ message: 'Invalid action' });
-        }
+    await StockMovement.create({
+        productId: product._id,
+        productName: product.name,
+        type: "offline-sale",
+        quantity: -quantity,
+        size,
+        color,
+        reason: "Counter sale",
+        actorType: "stockAdmin",
+        actorId: req.stockAdmin._id,
+        actorName: req.stockAdmin.name,
+    });
 
-        // Recalculate available stock
-        product.availableStock = (product.totalStock || 0) - (product.onlineSales || 0) - (product.offlineSales || 0);
-        
-        // Sync variant stock to match available stock if needed
-        if (product.variants && product.variants.length > 0) {
-            const totalVariantStock = product.variants.reduce((sum, variant) => {
-                return sum + (variant.sizes || []).reduce((sizeSum, size) => {
-                    return sizeSum + (size.stock || 0);
-                }, 0);
-            }, 0);
-            
-            // If variant stock doesn't match totalStock, update it
-            if (totalVariantStock !== product.totalStock && product.totalStock > 0) {
-                const stockPerVariant = Math.floor(product.totalStock / product.variants.length);
-                product.variants.forEach(variant => {
-                    variant.sizes.forEach(size => {
-                        size.stock = stockPerVariant;
-                    });
-                });
-            }
-        }
+    res.status(201).json({ sale, product });
+});
 
+// @route DELETE /api/admin-main/sales/:id
+export const deleteOfflineSale = asyncHandler(async (req, res) => {
+    const sale = await OfflineSale.findById(req.params.id);
+    if (!sale) throw ApiError.notFound("Sale not found");
+
+    // Reverse the sale: stock goes back, counters come down.
+    const product = await Product.findById(sale.productId);
+    if (product) {
+        const sizeObj = product.variants
+            .find((v) => v.color === sale.color)
+            ?.sizes.find((s) => s.size === sale.size);
+        if (sizeObj) sizeObj.stock += sale.quantity;
+        product.offlineSales = Math.max(0, (product.offlineSales || 0) - sale.quantity);
         await product.save();
-
-        // If offline sale, create OfflineSale record
-        if (action === 'offline_sale') {
-            const salePrice = req.body.price || product.price;
-            await OfflineSale.create({
-                productId: id,
-                productName: product.name,
-                quantity,
-                price: salePrice,
-                total: salePrice * quantity,
-                color: req.body.color || '',
-                size: req.body.size || '',
-                addedBy: req.stockAdmin._id,
-                notes: reason || 'Offline sale'
-            });
-        }
-
-        res.json(product);
-    } catch (error) {
-        res.status(500).json({ message: error.message });
     }
-};
 
-// @desc    Get all employees
-// @route   GET /api/admin-main/employees
-// @access  Private/StockAdmin
-export const getEmployees = async (req, res) => {
-    try {
-        const employees = await Employee.find().populate('department').sort({ createdAt: -1 });
-        res.json(employees);
-    } catch (error) {
-        res.status(500).json({ message: error.message });
+    await sale.deleteOne();
+    await StockMovement.create({
+        productId: sale.productId,
+        productName: sale.productName,
+        type: "return",
+        quantity: sale.quantity,
+        size: sale.size,
+        color: sale.color,
+        reason: "Offline sale deleted",
+        actorType: "stockAdmin",
+        actorId: req.stockAdmin._id,
+        actorName: req.stockAdmin.name,
+    });
+
+    res.json({ message: "Sale removed", _id: req.params.id });
+});
+
+/* --------------------------------- employees --------------------------------- */
+
+export const getEmployees = asyncHandler(async (req, res) => {
+    const { keyword, status } = req.query;
+    const filter = {};
+    if (status) filter.status = status;
+    if (keyword) {
+        const rx = new RegExp(String(keyword).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+        filter.$or = [{ name: rx }, { email: rx }, { role: rx }, { phone: rx }];
     }
-};
+    res.json(await Employee.find(filter).populate("department").sort({ createdAt: -1 }));
+});
 
-// @desc    Create employee
-// @route   POST /api/admin-main/employees
-// @access  Private/StockAdmin
-export const createEmployee = async (req, res) => {
-    try {
-        const employee = await Employee.create(req.body);
-        await employee.populate('department');
-        res.status(201).json(employee);
-    } catch (error) {
-        res.status(500).json({ message: error.message });
+export const createEmployee = asyncHandler(async (req, res) => {
+    const employee = await Employee.create(req.body);
+    await employee.populate("department");
+    res.status(201).json(employee);
+});
+
+export const updateEmployee = asyncHandler(async (req, res) => {
+    const employee = await Employee.findByIdAndUpdate(req.params.id, req.body, {
+        new: true,
+        runValidators: true,
+    }).populate("department");
+    if (!employee) throw ApiError.notFound("Employee not found");
+    res.json(employee);
+});
+
+export const deleteEmployee = asyncHandler(async (req, res) => {
+    const employee = await Employee.findByIdAndDelete(req.params.id);
+    if (!employee) throw ApiError.notFound("Employee not found");
+    res.json({ message: "Employee removed", _id: req.params.id });
+});
+
+export const getDepartments = asyncHandler(async (req, res) => {
+    res.json(await Department.find({ isActive: true }).sort({ name: 1 }));
+});
+
+export const createDepartment = asyncHandler(async (req, res) => {
+    res.status(201).json(await Department.create(req.body));
+});
+
+/* ---------------------------------- expenses --------------------------------- */
+
+export const getExpenses = asyncHandler(async (req, res) => {
+    const { from, to, category, page = 1, limit = 20 } = req.query;
+
+    const filter = {};
+    if (category) filter.category = category;
+    if (from || to) {
+        filter.date = {};
+        if (from) filter.date.$gte = new Date(from);
+        if (to) filter.date.$lte = new Date(`${to}T23:59:59.999Z`);
     }
-};
 
-// @desc    Update employee
-// @route   PUT /api/admin-main/employees/:id
-// @access  Private/StockAdmin
-export const updateEmployee = async (req, res) => {
-    try {
-        const employee = await Employee.findByIdAndUpdate(
-            req.params.id,
-            req.body,
-            { new: true, runValidators: true }
-        ).populate('department');
-        
-        if (!employee) {
-            return res.status(404).json({ message: 'Employee not found' });
-        }
-        
-        res.json(employee);
-    } catch (error) {
-        res.status(500).json({ message: error.message });
+    const [expenses, total, totals] = await Promise.all([
+        Expense.find(filter)
+            .populate("addedBy", "name")
+            .sort({ date: -1 })
+            .skip((page - 1) * limit)
+            .limit(limit),
+        Expense.countDocuments(filter),
+        Expense.aggregate([{ $match: filter }, { $group: { _id: null, total: { $sum: "$amount" } } }]),
+    ]);
+
+    res.json({
+        expenses,
+        page,
+        limit,
+        total,
+        pages: Math.max(1, Math.ceil(total / limit)),
+        amount: totals[0]?.total || 0,
+    });
+});
+
+export const createExpense = asyncHandler(async (req, res) => {
+    const expense = await Expense.create({ ...req.body, addedBy: req.stockAdmin._id });
+    await expense.populate("addedBy", "name");
+    res.status(201).json(expense);
+});
+
+export const updateExpense = asyncHandler(async (req, res) => {
+    const expense = await Expense.findByIdAndUpdate(req.params.id, req.body, {
+        new: true,
+        runValidators: true,
+    }).populate("addedBy", "name");
+    if (!expense) throw ApiError.notFound("Expense not found");
+    res.json(expense);
+});
+
+export const deleteExpense = asyncHandler(async (req, res) => {
+    const expense = await Expense.findByIdAndDelete(req.params.id);
+    if (!expense) throw ApiError.notFound("Expense not found");
+    res.json({ message: "Expense removed", _id: req.params.id });
+});
+
+/* ----------------------------- search + uploads ------------------------------ */
+
+export const globalSearch = asyncHandler(async (req, res) => {
+    const { q } = req.query;
+    if (!q || q.length < 2) return res.json({ products: [], employees: [] });
+
+    const rx = new RegExp(String(q).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+
+    const [products, employees] = await Promise.all([
+        Product.find({
+            $or: [{ name: rx }, { category: rx }, { sku: rx }, { "variants.color": rx }],
+        })
+            .select("name images price availableStock category")
+            .limit(20),
+        Employee.find({ $or: [{ name: rx }, { email: rx }, { role: rx }] })
+            .populate("department")
+            .limit(10),
+    ]);
+
+    res.json({ products, employees });
+});
+
+export const getStockUploadSignature = asyncHandler(async (req, res) => {
+    res.json(createUploadSignature({ folder: req.body?.folder }));
+});
+
+/** Report: offline sales vs expenses over a date range. */
+export const getReports = asyncHandler(async (req, res) => {
+    const { from, to } = req.query;
+    const match = {};
+    if (from || to) {
+        match.date = {};
+        if (from) match.date.$gte = new Date(from);
+        if (to) match.date.$lte = new Date(`${to}T23:59:59.999Z`);
     }
-};
 
-// @desc    Delete employee
-// @route   DELETE /api/admin-main/employees/:id
-// @access  Private/StockAdmin
-export const deleteEmployee = async (req, res) => {
-    try {
-        const employee = await Employee.findByIdAndDelete(req.params.id);
-        if (!employee) {
-            return res.status(404).json({ message: 'Employee not found' });
-        }
-        res.json({ message: 'Employee deleted' });
-    } catch (error) {
-        res.status(500).json({ message: error.message });
-    }
-};
+    const [sales, expenses, byCategory, byDay] = await Promise.all([
+        OfflineSale.aggregate([
+            { $match: match },
+            { $group: { _id: null, revenue: { $sum: "$total" }, units: { $sum: "$quantity" }, count: { $sum: 1 } } },
+        ]),
+        Expense.aggregate([{ $match: match }, { $group: { _id: null, total: { $sum: "$amount" } } }]),
+        Expense.aggregate([
+            { $match: match },
+            { $group: { _id: "$category", value: { $sum: "$amount" } } },
+            { $project: { _id: 0, name: "$_id", value: 1 } },
+            { $sort: { value: -1 } },
+        ]),
+        OfflineSale.aggregate([
+            { $match: match },
+            {
+                $group: {
+                    _id: { $dateToString: { format: "%Y-%m-%d", date: "$date" } },
+                    revenue: { $sum: "$total" },
+                    units: { $sum: "$quantity" },
+                },
+            },
+            { $sort: { _id: 1 } },
+        ]),
+    ]);
 
-// @desc    Get all departments
-// @route   GET /api/admin-main/departments
-// @access  Private/StockAdmin
-export const getDepartments = async (req, res) => {
-    try {
-        const departments = await Department.find({ isActive: true }).sort({ name: 1 });
-        res.json(departments);
-    } catch (error) {
-        res.status(500).json({ message: error.message });
-    }
-};
+    const revenue = sales[0]?.revenue || 0;
+    const expenseTotal = expenses[0]?.total || 0;
 
-// @desc    Create department
-// @route   POST /api/admin-main/departments
-// @access  Private/StockAdmin
-export const createDepartment = async (req, res) => {
-    try {
-        const department = await Department.create(req.body);
-        res.status(201).json(department);
-    } catch (error) {
-        res.status(500).json({ message: error.message });
-    }
-};
-
-// @desc    Get all expenses
-// @route   GET /api/admin-main/expenses
-// @access  Private/StockAdmin
-export const getExpenses = async (req, res) => {
-    try {
-        const expenses = await Expense.find().populate('addedBy', 'name').sort({ date: -1 });
-        res.json(expenses);
-    } catch (error) {
-        res.status(500).json({ message: error.message });
-    }
-};
-
-// @desc    Create expense
-// @route   POST /api/admin-main/expenses
-// @access  Private/StockAdmin
-export const createExpense = async (req, res) => {
-    try {
-        const expense = await Expense.create({
-            ...req.body,
-            addedBy: req.stockAdmin._id
-        });
-        await expense.populate('addedBy', 'name');
-        res.status(201).json(expense);
-    } catch (error) {
-        res.status(500).json({ message: error.message });
-    }
-};
-
-// @desc    Update expense
-// @route   PUT /api/admin-main/expenses/:id
-// @access  Private/StockAdmin
-export const updateExpense = async (req, res) => {
-    try {
-        const expense = await Expense.findByIdAndUpdate(
-            req.params.id,
-            req.body,
-            { new: true, runValidators: true }
-        ).populate('addedBy', 'name');
-        
-        if (!expense) {
-            return res.status(404).json({ message: 'Expense not found' });
-        }
-        
-        res.json(expense);
-    } catch (error) {
-        res.status(500).json({ message: error.message });
-    }
-};
-
-// @desc    Delete expense
-// @route   DELETE /api/admin-main/expenses/:id
-// @access  Private/StockAdmin
-export const deleteExpense = async (req, res) => {
-    try {
-        const expense = await Expense.findByIdAndDelete(req.params.id);
-        if (!expense) {
-            return res.status(404).json({ message: 'Expense not found' });
-        }
-        res.json({ message: 'Expense deleted' });
-    } catch (error) {
-        res.status(500).json({ message: error.message });
-    }
-};
-
-// @desc    Get offline sales
-// @route   GET /api/admin-main/sales
-// @access  Private/StockAdmin
-export const getOfflineSales = async (req, res) => {
-    try {
-        const sales = await OfflineSale.find()
-            .populate('productId', 'name images')
-            .populate('addedBy', 'name')
-            .sort({ date: -1 });
-        res.json(sales);
-    } catch (error) {
-        res.status(500).json({ message: error.message });
-    }
-};
-
-// @desc    Global search
-// @route   GET /api/admin-main/search
-// @access  Private/StockAdmin
-export const globalSearch = async (req, res) => {
-    try {
-        const { q } = req.query;
-        
-        if (!q || q.length < 2) {
-            return res.json({ products: [], employees: [] });
-        }
-
-        const searchRegex = new RegExp(q, 'i');
-
-        // Search products
-        const products = await Product.find({
-            $or: [
-                { name: searchRegex },
-                { category: searchRegex },
-                { sku: searchRegex },
-                { 'variants.color': searchRegex },
-                { 'variants.sizes.size': searchRegex }
-            ]
-        }).limit(20);
-
-        // Search employees
-        const employees = await Employee.find({
-            $or: [
-                { name: searchRegex },
-                { email: searchRegex },
-                { role: searchRegex }
-            ]
-        }).populate('department').limit(10);
-
-        res.json({ products, employees });
-    } catch (error) {
-        res.status(500).json({ message: error.message });
-    }
-};
-
+    res.json({
+        revenue,
+        units: sales[0]?.units || 0,
+        saleCount: sales[0]?.count || 0,
+        expenses: expenseTotal,
+        profit: revenue - expenseTotal,
+        expenseByCategory: byCategory,
+        series: byDay.map((d) => ({ name: d._id, revenue: d.revenue, units: d.units })),
+    });
+});

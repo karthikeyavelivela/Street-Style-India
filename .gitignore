@@ -1,10 +1,15 @@
 node_modules
-# .env files are ignored, but frontend/.env is tracked for deployment
-.env
-!frontend/.env
-!frontend/.env.production
 dist
 build
-.DS_Store
 coverage
+.DS_Store
 .vscode
+.idea
+*.log
+npm-debug.log*
+
+# Secrets: never commit any .env (only .env.example files are tracked)
+.env
+.env.*
+!.env.example
+!*/.env.example

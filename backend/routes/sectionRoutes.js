@@ -3,14 +3,7 @@ import { getActiveSections } from "../controllers/adminController.js";
 
 const router = express.Router();
 
-// Public route to get active sections
+// Public: the storefront home page reads this.
 router.get("/", getActiveSections);
 
 export default router;
-
-
-
-
-
-
-

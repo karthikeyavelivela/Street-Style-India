@@ -1,106 +1,103 @@
-import React, { createContext, useState, useEffect, useContext } from 'react';
-import axios from 'axios';
-import { toast } from 'react-toastify';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import api, { errorMessage } from "../lib/api";
+import { useToast } from "./ToastContext";
 
-const AuthContext = createContext();
+const AuthContext = createContext(null);
 
-export const useAuth = () => useContext(AuthContext);
+export const useAuth = () => {
+    const ctx = useContext(AuthContext);
+    if (!ctx) throw new Error("useAuth must be used inside <AuthProvider>");
+    return ctx;
+};
 
+/**
+ * Session state. The token itself lives in an httpOnly cookie that this code
+ * cannot read, so "am I signed in?" is answered by asking the server once on
+ * boot (GET /auth/me) and then tracking it in memory.
+ */
 export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
-
-    const API_URL = 'https://street-style-india-1.onrender.com/api/auth';
+    const toast = useToast();
 
     useEffect(() => {
-        const loadUser = () => {
-            const userInfo = localStorage.getItem('userInfo');
-            if (userInfo) {
-                try {
-                    const parsedUser = JSON.parse(userInfo);
-                    setUser(parsedUser);
-                } catch (error) {
-                    console.error("Error parsing userInfo:", error);
-                    localStorage.removeItem('userInfo');
-                }
+        let cancelled = false;
+
+        const boot = async () => {
+            try {
+                const { data } = await api.get("/auth/me");
+                if (!cancelled) setUser(data.user);
+            } catch {
+                // 401 simply means "signed out" — not an error worth showing.
+                if (!cancelled) setUser(null);
+            } finally {
+                if (!cancelled) setLoading(false);
             }
-            setLoading(false);
         };
-        loadUser();
+
+        boot();
+        return () => {
+            cancelled = true;
+        };
     }, []);
 
-    const login = async (email, password) => {
-        try {
-            const { data } = await axios.post(`${API_URL}/login`, 
-                { email, password },
-                {
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                }
-            );
-            setUser(data);
-            localStorage.setItem('userInfo', JSON.stringify(data));
-            toast.success("Login Successful!");
-            return true;
-        } catch (error) {
-            console.error("Login Error:", error);
-            let errorMessage = "Login failed";
-            
-            if (error.response) {
-                // Server responded with error
-                errorMessage = error.response.data?.message || `Server error: ${error.response.status}`;
-                if (error.response.status === 401) {
-                    errorMessage = "Invalid email or password. Please check your credentials.";
-                } else if (error.response.status === 404) {
-                    errorMessage = "Login endpoint not found. Please check the backend connection.";
-                } else if (error.response.status >= 500) {
-                    errorMessage = "Server error. Please try again later.";
-                }
-            } else if (error.request) {
-                // Request was made but no response received
-                errorMessage = "Unable to connect to server. Please check your internet connection and ensure the backend is running.";
-            } else {
-                // Something else happened
-                errorMessage = error.message || "An unexpected error occurred";
+    const login = useCallback(
+        async (email, password) => {
+            try {
+                const { data } = await api.post("/auth/login", { email, password });
+                setUser(data.user);
+                return { ok: true, user: data.user };
+            } catch (error) {
+                return { ok: false, message: errorMessage(error, "Could not sign you in") };
             }
-            
-            toast.error(errorMessage);
-            return false;
-        }
-    };
-
-    const register = async (name, email, password, phone) => {
-        try {
-            const { data } = await axios.post(`${API_URL}/register`, 
-                { name, email, password, phone },
-                {
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                }
-            );
-            setUser(data);
-            localStorage.setItem('userInfo', JSON.stringify(data));
-            toast.success("Registration Successful!");
-            return true;
-        } catch (error) {
-            console.error("Registration Error:", error);
-            const errorMessage = error.response?.data?.message || error.message || "Registration failed";
-            toast.error(errorMessage);
-            return false;
-        }
-    };
-
-    const logout = () => {
-        localStorage.removeItem('userInfo');
-        setUser(null);
-        toast.info("Logged out successfully");
-    };
-
-    return (
-        <AuthContext.Provider value={{ user, loading, login, register, logout }}>
-            {children}
-        </AuthContext.Provider>
+        },
+        []
     );
+
+    const register = useCallback(async (payload) => {
+        try {
+            const { data } = await api.post("/auth/register", payload);
+            setUser(data.user);
+            return { ok: true, user: data.user };
+        } catch (error) {
+            return { ok: false, message: errorMessage(error, "Could not create your account") };
+        }
+    }, []);
+
+    const logout = useCallback(async () => {
+        try {
+            await api.post("/auth/logout");
+        } finally {
+            setUser(null);
+            toast.info("Signed out");
+        }
+    }, [toast]);
+
+    const refreshUser = useCallback(async () => {
+        try {
+            const { data } = await api.get("/auth/me");
+            setUser(data.user);
+            return data.user;
+        } catch {
+            setUser(null);
+            return null;
+        }
+    }, []);
+
+    const value = useMemo(
+        () => ({
+            user,
+            loading,
+            isAuthenticated: Boolean(user),
+            isAdmin: user?.role === "admin",
+            login,
+            register,
+            logout,
+            refreshUser,
+            setUser,
+        }),
+        [user, loading, login, register, logout, refreshUser]
+    );
+
+    return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

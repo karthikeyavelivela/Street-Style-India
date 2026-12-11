@@ -1,74 +1,74 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Star } from 'lucide-react';
-import api from '../../utils/api';
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { Quote } from "lucide-react";
+import api from "../../lib/api";
+import Rating from "../ui/Rating";
+import { Skeleton } from "../ui/Skeleton";
 
-const CustomerReviews = () => {
+const CustomerReviews = ({ sectionData }) => {
     const [reviews, setReviews] = useState([]);
+    const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        const fetchReviews = async () => {
-            try {
-                const { data } = await api.get('/reviews', { params: { limit: 12 } });
-                setReviews(data);
-            } catch (error) {
-                console.error("Failed to load reviews", error);
-            }
+        let cancelled = false;
+        api.get("/reviews", { params: { limit: 6 } })
+            .then(({ data }) => {
+                if (!cancelled) setReviews((data.reviews || []).filter((r) => r.rating >= 4));
+            })
+            .catch(() => {})
+            .finally(() => !cancelled && setLoading(false));
+        return () => {
+            cancelled = true;
         };
-        fetchReviews();
     }, []);
 
-    const extendedReviews = useMemo(() => {
-        if (reviews.length === 0) return [];
-        return [...reviews, ...reviews];
-    }, [reviews]);
+    if (loading) {
+        return (
+            <section className="section">
+                <div className="shell grid gap-3 sm:grid-cols-3">
+                    {[0, 1, 2].map((i) => (
+                        <Skeleton key={i} className="h-32 w-full rounded-[var(--radius-card)]" />
+                    ))}
+                </div>
+            </section>
+        );
+    }
+
+    if (reviews.length === 0) return null;
 
     return (
-        <section className="py-20 bg-gray-50 text-center overflow-hidden">
-            <div className="container mx-auto px-4 md:px-8 mb-12">
-                <h2 className="text-3xl font-black tracking-tight">WHAT THEY SAY</h2>
-            </div>
+        <section className="section" aria-labelledby="home-reviews-heading">
+            <div className="shell">
+                <h2 id="home-reviews-heading" className="font-display text-xl sm:text-2xl">
+                    {sectionData?.title || "WHAT YOU SAID"}
+                </h2>
 
-            <div className="relative w-full">
-                {extendedReviews.length > 0 ? (
-                    <div className="flex animate-scroll-cards gap-8 px-4 w-max hover:paused">
-                        {extendedReviews.map((review, index) => (
-                            <div key={`${review._id || index}-${index}`} className="w-[300px] md:w-[400px] bg-white p-8 rounded-2xl shadow-sm hover:shadow-md transition-shadow flex-shrink-0">
-                                <div className="flex justify-center mb-4">
-                                    {[...Array(5)].map((_, i) => (
-                                        <Star
-                                            key={i}
-                                            size={16}
-                                            className={`${i < review.rating ? 'text-yellow-400 fill-current' : 'text-gray-300'}`}
-                                        />
-                                    ))}
-                                </div>
-                                <p className="text-gray-600 mb-6 italic">"{review.comment || review.text}"</p>
-                                <div className="flex items-center justify-center space-x-4">
-                                    <div className="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center text-sm font-bold border-2 border-white shadow uppercase">
-                                        {review.name?.slice(0, 2) || "RV"}
-                                    </div>
-                                    <span className="font-bold text-gray-900">{review.name}</span>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                ) : (
-                    <p className="text-gray-500">Reviews will appear here as customers share feedback.</p>
-                )}
+                <div className="no-scrollbar -mx-4 mt-5 flex snap-x gap-3 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:grid lg:grid-cols-3 lg:gap-5 lg:px-0">
+                    {reviews.slice(0, 6).map((review) => (
+                        <figure
+                            key={review._id}
+                            className="card w-[78%] shrink-0 snap-start p-4 sm:w-[46%] lg:w-auto"
+                        >
+                            <Quote size={18} className="text-primary-200" aria-hidden="true" />
+                            <Rating value={review.rating} showCount={false} size={12} className="mt-2" />
+                            <blockquote className="mt-2 line-clamp-4 text-sm leading-relaxed text-muted">
+                                {review.comment}
+                            </blockquote>
+                            <figcaption className="mt-3 text-xs font-bold">
+                                {review.name}
+                                {review.productId?.name && (
+                                    <Link
+                                        to={`/product/${review.productId.slug || review.productId._id}`}
+                                        className="ml-1 font-medium text-muted hover:text-primary"
+                                    >
+                                        on {review.productId.name}
+                                    </Link>
+                                )}
+                            </figcaption>
+                        </figure>
+                    ))}
+                </div>
             </div>
-
-            <style jsx>{`
-                @keyframes scroll-cards {
-                    0% { transform: translateX(0); }
-                    100% { transform: translateX(-50%); }
-                }
-                .animate-scroll-cards {
-                    animation: scroll-cards 40s linear infinite;
-                }
-                .hover\\:paused:hover {
-                    animation-play-state: paused;
-                }
-            `}</style>
         </section>
     );
 };

@@ -1,478 +1,518 @@
-import React, { useState, useEffect } from 'react';
-import { Package, Plus, Edit, Trash2, X, AlertCircle, Upload, Loader } from 'lucide-react';
-import api from '../../utils/api';
-import { uploadImageToCloudinary, uploadMultipleImages } from '../../utils/cloudinary';
+import { useCallback, useEffect, useState } from "react";
+import { ArrowLeft, History, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import api, { errorMessage, fieldErrors } from "../../lib/api";
+import { EmptyRow, Pager, Panel, PanelHeader, TableWrap, Td, Th } from "../../components/admin/Bits";
+import ProductForm from "../../components/admin/ProductForm";
+import Img from "../../components/ui/Img";
+import { RowSkeleton } from "../../components/ui/Skeleton";
+import { dateTime, money } from "../../lib/format";
+import { useToast } from "../../context/ToastContext";
+import cn from "../../lib/cn";
 
-const buildEmptyProduct = () => ({
-    name: '',
-    category: '',
-    price: 0,
-    discount: 0,
-    description: '',
-    images: '',
-    isActive: true,
-    featured: false,
-    trending: false,
-    tag: 'others',
-    tagColor: '#DC143C',
-    totalStock: 0,
-    onlineSales: 0,
-    offlineSales: 0,
-    availableStock: 0,
-    sku: '',
-    variants: [{ color: '', sizes: [{ size: 'M', stock: 0 }] }]
-});
+const ACTIONS = [
+    { id: "in", label: "Stock in", hint: "A delivery arrived" },
+    { id: "out", label: "Stock out", hint: "Taken off the shelf" },
+    { id: "adjust", label: "Correct count", hint: "Set the count to what you see" },
+    { id: "damage", label: "Damaged", hint: "Write it off" },
+    { id: "offline_sale", label: "Counter sale", hint: "Sold in the studio" },
+];
 
-const Products = ({ searchQuery }) => {
-    const [products, setProducts] = useState([]);
+const Products = () => {
+    const toast = useToast();
+
+    const [rows, setRows] = useState([]);
+    const [page, setPage] = useState(1);
+    const [pages, setPages] = useState(1);
+    const [total, setTotal] = useState(0);
+    const [keyword, setKeyword] = useState("");
+    const [lowOnly, setLowOnly] = useState(false);
     const [loading, setLoading] = useState(true);
-    const [editingProduct, setEditingProduct] = useState(null);
-    const [form, setForm] = useState(buildEmptyProduct());
-    const [showForm, setShowForm] = useState(false);
-    const [categories, setCategories] = useState([]);
-    const [uploadingImages, setUploadingImages] = useState(false);
 
-    useEffect(() => {
-        fetchProducts();
-    }, []);
+    const [editing, setEditing] = useState(null);
+    const [saving, setSaving] = useState(false);
+    const [errors, setErrors] = useState({});
+    const [stockFor, setStockFor] = useState(null);
+    const [movementsFor, setMovementsFor] = useState(null);
+    const [movements, setMovements] = useState([]);
 
-    useEffect(() => {
-        const cats = [...new Set(products.map(p => p.category).filter(Boolean))];
-        const defaultCategories = ['T-Shirts', 'Hoodies', 'Oversized', 'Sweatshirts'];
-        setCategories([...new Set([...cats, ...defaultCategories])]);
-    }, [products]);
-
-    const fetchProducts = async () => {
+    const load = useCallback(async () => {
+        setLoading(true);
         try {
-            const stockAdminInfo = JSON.parse(localStorage.getItem('stockAdminInfo') || '{}');
-            const token = stockAdminInfo.token;
-            
-            const { data } = await api.get('/admin-main/products', {
-                headers: { Authorization: `Bearer ${token}` }
+            const { data } = await api.get("/admin-main/products", {
+                params: { page, limit: 20, keyword: keyword || undefined, lowStock: lowOnly ? true : undefined },
             });
-            setProducts(data);
-            setLoading(false);
+            setRows(data.products);
+            setPages(data.pages);
+            setTotal(data.total);
         } catch (error) {
-            console.error('Error fetching products:', error);
+            toast.error(errorMessage(error, "Could not load the stock list"));
+        } finally {
             setLoading(false);
         }
-    };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [page, keyword, lowOnly]);
 
-    const resetForm = () => {
-        setForm(buildEmptyProduct());
-        setEditingProduct(null);
-    };
+    useEffect(() => {
+        load();
+    }, [load]);
 
-    const openForm = (product) => {
-        if (product) {
-            setEditingProduct(product);
-            setForm({
-                ...product,
-                images: (product.images || []).join('\n'),
-                tag: product.tag || 'others',
-                tagColor: product.tagColor || '#DC143C',
-            });
-        } else {
-            resetForm();
-        }
-        setShowForm(true);
-    };
-
-    const handleVariantChange = (index, key, value) => {
-        const updated = [...form.variants];
-        updated[index][key] = value;
-        setForm({ ...form, variants: updated });
-    };
-
-    const handleSizeChange = (variantIdx, sizeIdx, key, value) => {
-        const updated = [...form.variants];
-        updated[variantIdx].sizes[sizeIdx][key] = value;
-        setForm({ ...form, variants: updated });
-    };
-
-    const addVariant = () => {
-        setForm({ ...form, variants: [...form.variants, { color: '', sizes: [{ size: 'M', stock: 0 }] }] });
-    };
-
-    const addSize = (variantIdx) => {
-        const updated = [...form.variants];
-        updated[variantIdx].sizes.push({ size: 'M', stock: 0 });
-        setForm({ ...form, variants: updated });
-    };
-
-    const removeVariant = (variantIdx) => {
-        const updated = form.variants.filter((_, idx) => idx !== variantIdx);
-        setForm({ ...form, variants: updated.length ? updated : [{ color: '', sizes: [{ size: 'M', stock: 0 }] }] });
-    };
-
-    const removeSize = (variantIdx, sizeIdx) => {
-        const updated = [...form.variants];
-        updated[variantIdx].sizes = updated[variantIdx].sizes.filter((_, idx) => idx !== sizeIdx);
-        if (updated[variantIdx].sizes.length === 0) {
-            updated[variantIdx].sizes = [{ size: 'M', stock: 0 }];
-        }
-        setForm({ ...form, variants: updated });
-    };
-
-    const saveProduct = async (e) => {
-        e.preventDefault();
+    const save = async (payload) => {
+        setSaving(true);
+        setErrors({});
         try {
-            const stockAdminInfo = JSON.parse(localStorage.getItem('stockAdminInfo') || '{}');
-            const token = stockAdminInfo.token;
-
-            const payload = {
-                ...form,
-                images: form.images.split('\n').map((img) => img.trim()).filter(Boolean),
-            };
-
-            if (editingProduct?._id) {
-                await api.put(`/admin-main/products/${editingProduct._id}`, payload, {
-                    headers: { Authorization: `Bearer ${token}` }
-                });
-                alert('Product updated');
+            if (editing === "new") {
+                await api.post("/admin-main/products", payload);
+                toast.success("Product created");
             } else {
-                await api.post('/admin-main/products', payload, {
-                    headers: { Authorization: `Bearer ${token}` }
-                });
-                alert('Product created');
+                await api.put(`/admin-main/products/${editing._id}`, payload);
+                toast.success("Product saved");
             }
-
-            setShowForm(false);
-            resetForm();
-            fetchProducts();
+            setEditing(null);
+            await load();
         } catch (error) {
-            alert(error.response?.data?.message || 'Error saving product');
+            setErrors(fieldErrors(error));
+            toast.error(errorMessage(error, "Could not save that product"));
+        } finally {
+            setSaving(false);
         }
     };
 
-    const deleteHandler = async (id) => {
-        if (window.confirm('Are you sure you want to delete this product?')) {
-            try {
-                const stockAdminInfo = JSON.parse(localStorage.getItem('stockAdminInfo') || '{}');
-                const token = stockAdminInfo.token;
-                
-                await api.delete(`/admin-main/products/${id}`, {
-                    headers: { Authorization: `Bearer ${token}` }
-                });
-                alert('Product deleted successfully');
-                fetchProducts();
-            } catch (error) {
-                alert(error.response?.data?.message || 'Error deleting product');
-            }
-        }
-    };
-
-    const handleStockUpdate = async (productId, action, quantity) => {
+    const removeOne = async (product) => {
+        if (!window.confirm(`Delete "${product.name}"? This cannot be undone.`)) return;
         try {
-            const stockAdminInfo = JSON.parse(localStorage.getItem('stockAdminInfo') || '{}');
-            const token = stockAdminInfo.token;
-            
-            await api.put(`/admin-main/products/${productId}/stock`, {
-                action,
-                quantity
-            }, {
-                headers: { Authorization: `Bearer ${token}` }
-            });
-            fetchProducts();
+            await api.delete(`/admin-main/products/${product._id}`);
+            toast.success("Product deleted");
+            await load();
         } catch (error) {
-            console.error('Error updating stock:', error);
-            alert('Error updating stock');
+            toast.error(errorMessage(error, "Could not delete that product"));
         }
     };
 
-    if (loading) return <div className="text-center py-8">Loading Products...</div>;
+    const openMovements = async (product) => {
+        setMovementsFor(product);
+        setMovements([]);
+        try {
+            const { data } = await api.get(`/admin-main/products/${product._id}/movements`);
+            setMovements(data);
+        } catch (error) {
+            toast.error(errorMessage(error, "Could not load the stock history"));
+        }
+    };
 
-    const filteredProducts = searchQuery
-        ? products.filter(p => 
-            p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            p.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            (p.sku && p.sku.toLowerCase().includes(searchQuery.toLowerCase()))
-        )
-        : products;
+    if (editing) {
+        return (
+            <>
+                <PanelHeader title={editing === "new" ? "NEW PRODUCT" : "EDIT PRODUCT"} subtitle={editing === "new" ? "" : editing.name}>
+                    <button type="button" onClick={() => setEditing(null)} className="btn-outline text-xs">
+                        <ArrowLeft size={14} /> Back
+                    </button>
+                </PanelHeader>
+                <Panel>
+                    <ProductForm
+                        product={editing === "new" ? null : editing}
+                        signatureUrl="/admin-main/uploads/signature"
+                        onSubmit={save}
+                        onCancel={() => setEditing(null)}
+                        saving={saving}
+                        errors={errors}
+                    />
+                </Panel>
+            </>
+        );
+    }
 
     return (
-        <div className="space-y-6">
-            <div className="flex justify-between items-center">
-                <h2 className="text-2xl font-black">Product Management</h2>
-                <button
-                    onClick={() => openForm(null)}
-                    className="flex items-center gap-2 bg-black text-white px-4 py-2 rounded-lg font-bold hover:bg-gray-800"
-                >
-                    <Plus size={20} />
-                    Add Product
+        <>
+            <PanelHeader title="STOCK" subtitle={`${total} products`}>
+                <button type="button" onClick={() => setEditing("new")} className="btn-primary text-xs">
+                    <Plus size={15} /> New product
                 </button>
-            </div>
+            </PanelHeader>
 
-            {/* Product Form Modal */}
-            {showForm && (
-                <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 overflow-y-auto">
-                    <div className="bg-white rounded-xl shadow-xl max-w-4xl w-full max-h-[90vh] overflow-y-auto p-6">
-                        <div className="flex justify-between items-center mb-6">
-                            <h3 className="text-xl font-black">{editingProduct ? 'Edit Product' : 'Add Product'}</h3>
-                            <button onClick={() => { setShowForm(false); resetForm(); }} className="text-gray-500 hover:text-black">
-                                <X size={24} />
-                            </button>
-                        </div>
-                        <form onSubmit={saveProduct} className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div className="space-y-3">
-                                <label className="text-sm font-bold">Name</label>
-                                <input className="w-full border rounded px-3 py-2" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-                            </div>
-                            <div className="space-y-3">
-                                <label className="text-sm font-bold">Category</label>
-                                <select
-                                    className="w-full border rounded px-3 py-2"
-                                    value={form.category}
-                                    onChange={(e) => setForm({ ...form, category: e.target.value })}
-                                    required
-                                >
-                                    <option value="">Select Category</option>
-                                    {categories.map(cat => (
-                                        <option key={cat} value={cat}>{cat}</option>
-                                    ))}
-                                </select>
-                            </div>
-                            <div className="space-y-3">
-                                <label className="text-sm font-bold">Price</label>
-                                <input type="number" className="w-full border rounded px-3 py-2" value={form.price} onChange={(e) => setForm({ ...form, price: Number(e.target.value) })} required />
-                            </div>
-                            <div className="space-y-3">
-                                <label className="text-sm font-bold">Discount (%)</label>
-                                <input type="number" className="w-full border rounded px-3 py-2" value={form.discount} onChange={(e) => setForm({ ...form, discount: Number(e.target.value) })} />
-                            </div>
-                            <div className="md:col-span-2 space-y-3">
-                                <label className="text-sm font-bold">Description</label>
-                                <textarea className="w-full border rounded px-3 py-2" rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-                            </div>
-                            <div className="md:col-span-2 space-y-3">
-                                <label className="text-sm font-bold">Product Images</label>
-                                <div className="space-y-3">
-                                    <div>
-                                        <label className="block text-xs font-medium mb-2 text-gray-600">Upload from Device (Direct to Cloudinary)</label>
-                                        <input
-                                            type="file"
-                                            multiple
-                                            accept="image/jpeg,image/jpg,image/png,image/webp"
-                                            onChange={async (e) => {
-                                                const files = Array.from(e.target.files);
-                                                if (files.length === 0) return;
-                                                
-                                                setUploadingImages(true);
-                                                try {
-                                                    const urls = await uploadMultipleImages(files);
-                                                    const currentImages = form.images ? form.images.split('\n').filter(Boolean) : [];
-                                                    setForm({ ...form, images: [...currentImages, ...urls].join('\n') });
-                                                    alert(`${urls.length} image(s) uploaded successfully!`);
-                                                } catch (error) {
-                                                    alert('Error uploading images: ' + error.message);
-                                                } finally {
-                                                    setUploadingImages(false);
-                                                }
-                                            }}
-                                            disabled={uploadingImages}
-                                            className="w-full border border-gray-300 rounded px-3 py-2 text-sm disabled:opacity-50"
-                                        />
-                                        {uploadingImages && (
-                                            <p className="text-xs text-blue-600 mt-1 flex items-center gap-1">
-                                                <Loader size={12} className="animate-spin" />
-                                                Uploading to Cloudinary...
-                                            </p>
-                                        )}
-                                        <p className="text-xs text-gray-400 mt-1">Select multiple images (JPG, PNG, WEBP - Max 5MB each)</p>
-                                    </div>
-                                    <div>
-                                        <label className="block text-xs font-medium mb-2 text-gray-600">Or Enter Image URLs (one per line)</label>
-                                        <textarea 
-                                            className="w-full border rounded px-3 py-2" 
-                                            rows={3} 
-                                            value={form.images} 
-                                            onChange={(e) => setForm({ ...form, images: e.target.value })} 
-                                            placeholder="https://example.com/image1.jpg&#10;https://example.com/image2.jpg"
-                                        />
-                                    </div>
-                                    {form.images && (
-                                        <div className="grid grid-cols-3 gap-2 mt-3">
-                                            {form.images.split('\n').filter(Boolean).slice(0, 6).map((img, idx) => (
-                                                <div key={idx} className="relative group">
-                                                    <img src={img} alt={`Preview ${idx + 1}`} className="w-full h-24 object-cover rounded border" />
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => {
-                                                            const images = form.images.split('\n').filter(Boolean);
-                                                            images.splice(idx, 1);
-                                                            setForm({ ...form, images: images.join('\n') });
-                                                        }}
-                                                        className="absolute top-1 right-1 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs opacity-0 group-hover:opacity-100 transition-opacity"
-                                                    >
-                                                        ×
-                                                    </button>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                            <div className="space-y-3">
-                                <label className="text-sm font-bold">SKU</label>
-                                <input type="text" className="w-full border rounded px-3 py-2" value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} />
-                            </div>
-                            <div className="space-y-3">
-                                <label className="text-sm font-bold">Total Stock</label>
-                                <input type="number" className="w-full border rounded px-3 py-2" value={form.totalStock} onChange={(e) => setForm({ ...form, totalStock: Number(e.target.value) })} />
-                            </div>
-                            <div className="flex items-center gap-4 md:col-span-2 flex-wrap">
-                                <label className="flex items-center gap-2 text-sm font-bold">
-                                    <input type="checkbox" checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} /> Active
-                                </label>
-                                <label className="flex items-center gap-2 text-sm font-bold">
-                                    <input type="checkbox" checked={form.featured} onChange={(e) => setForm({ ...form, featured: e.target.checked })} /> Featured
-                                </label>
-                                <label className="flex items-center gap-2 text-sm font-bold">
-                                    <input type="checkbox" checked={form.trending} onChange={(e) => setForm({ ...form, trending: e.target.checked })} /> Trending
-                                </label>
-                            </div>
-                            <div className="md:col-span-2 space-y-3 border rounded-lg p-4">
-                                <div className="flex justify-between items-center">
-                                    <h4 className="font-bold">Variants (Color & Sizes)</h4>
-                                    <button type="button" onClick={addVariant} className="text-sm font-bold text-primary">Add Variant</button>
-                                </div>
-                                <div className="space-y-4">
-                                    {form.variants.map((variant, idx) => (
-                                        <div key={idx} className="border rounded-lg p-3 space-y-2">
-                                            <div className="flex justify-between items-center">
-                                                <div className="flex items-center gap-2">
-                                                    <span className="text-sm font-bold">Color</span>
-                                                    <input className="border rounded px-2 py-1" value={variant.color} onChange={(e) => handleVariantChange(idx, 'color', e.target.value)} required />
-                                                </div>
-                                                <button type="button" onClick={() => removeVariant(idx)} className="text-xs text-red-500">Remove</button>
-                                            </div>
-                                            <div className="space-y-2">
-                                                {variant.sizes.map((sizeObj, sIdx) => (
-                                                    <div key={sIdx} className="flex gap-2 items-center">
-                                                        <input className="border rounded px-2 py-1 w-20" value={sizeObj.size} onChange={(e) => handleSizeChange(idx, sIdx, 'size', e.target.value)} />
-                                                        <input type="number" className="border rounded px-2 py-1 w-24" value={sizeObj.stock} onChange={(e) => handleSizeChange(idx, sIdx, 'stock', Number(e.target.value))} />
-                                                        <button type="button" onClick={() => removeSize(idx, sIdx)} className="text-xs text-red-500">Remove</button>
-                                                    </div>
-                                                ))}
-                                                <button type="button" onClick={() => addSize(idx)} className="text-xs font-bold text-primary">Add Size</button>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                            <div className="md:col-span-2 flex justify-end gap-3">
-                                <button type="button" onClick={() => { setShowForm(false); resetForm(); }} className="px-4 py-2 border rounded">Cancel</button>
-                                <button type="submit" className="px-6 py-2 bg-black text-white rounded font-bold">{editingProduct ? 'Update' : 'Create'}</button>
-                            </div>
-                        </form>
+            <Panel>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <div className="relative flex-1">
+                        <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+                        <input
+                            className="field pl-9"
+                            placeholder="Name, category, SKU or colour"
+                            value={keyword}
+                            onChange={(e) => {
+                                setPage(1);
+                                setKeyword(e.target.value);
+                            }}
+                        />
                     </div>
+                    <label className="flex items-center gap-2 text-sm font-semibold">
+                        <input
+                            type="checkbox"
+                            className="h-4 w-4 accent-[var(--color-primary)]"
+                            checked={lowOnly}
+                            onChange={(e) => {
+                                setPage(1);
+                                setLowOnly(e.target.checked);
+                            }}
+                        />
+                        Only low stock
+                    </label>
                 </div>
+
+                <div className="mt-3">
+                    {loading ? (
+                        <RowSkeleton rows={5} />
+                    ) : (
+                        <TableWrap>
+                            <thead>
+                                <tr>
+                                    <Th>Product</Th>
+                                    <Th>On hand</Th>
+                                    <Th>Online</Th>
+                                    <Th>Counter</Th>
+                                    <Th>Value</Th>
+                                    <Th className="text-right">Actions</Th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {rows.length === 0 && <EmptyRow colSpan={6} message="No products matched." />}
+                                {rows.map((product) => (
+                                    <tr key={product._id}>
+                                        <Td>
+                                            <div className="flex items-center gap-2.5">
+                                                <Img
+                                                    src={product.images?.[0] || product.variants?.[0]?.images?.[0]}
+                                                    alt={product.name}
+                                                    width={80}
+                                                    height={100}
+                                                    sizes="40px"
+                                                    wrapperClassName="h-12 w-10 shrink-0 rounded"
+                                                />
+                                                <div className="min-w-0">
+                                                    <p className="line-clamp-1 font-semibold">{product.name}</p>
+                                                    <p className="text-[11px] text-muted">
+                                                        {product.category} · {money(product.price)}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </Td>
+                                        <Td
+                                            className={cn(
+                                                "tabular-nums",
+                                                product.availableStock <= (product.lowStockThreshold ?? 5) &&
+                                                    "font-semibold text-primary"
+                                            )}
+                                        >
+                                            {product.availableStock ?? 0}
+                                        </Td>
+                                        <Td className="tabular-nums text-muted">{product.onlineSales ?? 0}</Td>
+                                        <Td className="tabular-nums text-muted">{product.offlineSales ?? 0}</Td>
+                                        <Td className="tabular-nums">
+                                            {money((product.availableStock || 0) * (product.price || 0))}
+                                        </Td>
+                                        <Td className="text-right">
+                                            <div className="inline-flex flex-wrap justify-end gap-1">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setStockFor(product)}
+                                                    className="btn-primary text-xs"
+                                                >
+                                                    Stock
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openMovements(product)}
+                                                    className="flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-surface-alt hover:text-ink"
+                                                    aria-label={`Stock history for ${product.name}`}
+                                                >
+                                                    <History size={15} />
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setEditing(product)}
+                                                    className="flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-surface-alt hover:text-ink"
+                                                    aria-label={`Edit ${product.name}`}
+                                                >
+                                                    <Pencil size={15} />
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => removeOne(product)}
+                                                    className="flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-primary-50 hover:text-primary"
+                                                    aria-label={`Delete ${product.name}`}
+                                                >
+                                                    <Trash2 size={15} />
+                                                </button>
+                                            </div>
+                                        </Td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </TableWrap>
+                    )}
+                </div>
+
+                <Pager page={page} pages={pages} onChange={setPage} />
+            </Panel>
+
+            {stockFor && (
+                <StockDialog
+                    product={stockFor}
+                    onClose={() => setStockFor(null)}
+                    onDone={async () => {
+                        setStockFor(null);
+                        await load();
+                    }}
+                />
             )}
 
-            {/* Products Table */}
-            <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-                <table className="w-full text-left">
-                    <thead className="bg-gray-50 border-b border-gray-100">
-                        <tr>
-                            <th className="px-6 py-4 text-sm font-bold text-gray-700">Product</th>
-                            <th className="px-6 py-4 text-sm font-bold text-gray-700">Price</th>
-                            <th className="px-6 py-4 text-sm font-bold text-gray-700">Total Stock</th>
-                            <th className="px-6 py-4 text-sm font-bold text-gray-700">Online Sales</th>
-                            <th className="px-6 py-4 text-sm font-bold text-gray-700">Offline Sales</th>
-                            <th className="px-6 py-4 text-sm font-bold text-gray-700">Available</th>
-                            <th className="px-6 py-4 text-sm font-bold text-gray-700">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-50">
-                        {filteredProducts.map((product) => (
-                            <tr key={product._id} className="hover:bg-gray-50">
-                                <td className="px-6 py-4">
-                                    <div className="flex items-center gap-3">
-                                        {product.images && product.images[0] && (
-                                            <img src={product.images[0]} alt={product.name} className="w-12 h-12 object-cover rounded" />
+            {movementsFor && (
+                <Modal title={`Stock history — ${movementsFor.name}`} onClose={() => setMovementsFor(null)}>
+                    {movements.length === 0 ? (
+                        <p className="py-8 text-center text-sm text-muted">No movements recorded yet.</p>
+                    ) : (
+                        <ul className="divide-y divide-line">
+                            {movements.map((m) => (
+                                <li key={m._id} className="flex items-start justify-between gap-3 py-2.5 text-sm">
+                                    <div>
+                                        <p className="font-semibold capitalize">{String(m.type).replace("_", " ")}</p>
+                                        <p className="text-[11px] text-muted">
+                                            {dateTime(m.createdAt)}
+                                            {m.size || m.color ? ` · ${[m.color, m.size].filter(Boolean).join(" / ")}` : ""}
+                                            {m.reason ? ` · ${m.reason}` : ""}
+                                        </p>
+                                        {m.actorName && <p className="text-[11px] text-muted">by {m.actorName}</p>}
+                                    </div>
+                                    <span
+                                        className={cn(
+                                            "shrink-0 tabular-nums font-bold",
+                                            Number(m.quantity) >= 0 ? "text-ink" : "text-primary"
                                         )}
-                                        <div>
-                                            <div className="font-bold">{product.name}</div>
-                                            <div className="text-sm text-gray-500">{product.category}</div>
-                                        </div>
-                                    </div>
-                                </td>
-                                <td className="px-6 py-4">
-                                    <div className="font-bold">₹{product.price}</div>
-                                    {product.discount > 0 && (
-                                        <div className="text-xs text-green-600">-{product.discount}%</div>
-                                    )}
-                                </td>
-                                <td className="px-6 py-4">{product.totalStock || 0}</td>
-                                <td className="px-6 py-4">
-                                    <div className="font-bold text-blue-600">{product.onlineSales || 0}</div>
-                                </td>
-                                <td className="px-6 py-4">
-                                    <div className="font-bold text-purple-600">{product.offlineSalesTotal || product.offlineSales || 0}</div>
-                                    {product.offlineRevenueTotal > 0 && (
-                                        <div className="text-xs text-gray-500">₹{product.offlineRevenueTotal.toLocaleString()}</div>
-                                    )}
-                                </td>
-                                <td className="px-6 py-4">
-                                    <span className={`font-bold ${(product.availableStock || 0) < 10 ? 'text-red-600' : 'text-green-600'}`}>
-                                        {product.availableStock || 0}
+                                    >
+                                        {Number(m.quantity) > 0 ? "+" : ""}
+                                        {m.quantity}
                                     </span>
-                                    {(product.availableStock || 0) < 10 && (
-                                        <AlertCircle size={14} className="inline-block ml-1 text-red-600" />
-                                    )}
-                                </td>
-                                <td className="px-6 py-4">
-                                    <div className="flex flex-col gap-2">
-                                        <div className="flex gap-2">
-                                            <button
-                                                onClick={() => openForm(product)}
-                                                className="text-blue-600 hover:text-blue-800 p-1"
-                                                title="Edit Product"
-                                            >
-                                                <Edit size={16} />
-                                            </button>
-                                            <button
-                                                onClick={() => deleteHandler(product._id)}
-                                                className="text-red-600 hover:text-red-800 p-1"
-                                                title="Delete Product"
-                                            >
-                                                <Trash2 size={16} />
-                                            </button>
-                                        </div>
-                                        <div className="flex gap-1">
-                                            <button
-                                                onClick={() => {
-                                                    const qty = prompt('Enter quantity to add stock:');
-                                                    if (qty) handleStockUpdate(product._id, 'add', parseInt(qty));
-                                                }}
-                                                className="text-green-600 hover:text-green-800 text-xs font-bold px-2 py-1 border border-green-600 rounded"
-                                                title="Add Stock"
-                                            >
-                                                + Stock
-                                            </button>
-                                            <button
-                                                onClick={() => {
-                                                    const qty = prompt('Enter quantity sold offline:');
-                                                    if (qty) handleStockUpdate(product._id, 'offline_sale', parseInt(qty));
-                                                }}
-                                                className="text-purple-600 hover:text-purple-800 text-xs font-bold px-2 py-1 border border-purple-600 rounded"
-                                                title="Record Offline Sale"
-                                            >
-                                                + Sale
-                                            </button>
-                                        </div>
-                                    </div>
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-                {filteredProducts.length === 0 && (
-                    <div className="p-8 text-center text-gray-500">No products found</div>
-                )}
-            </div>
-        </div>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </Modal>
+            )}
+        </>
     );
 };
+
+/* ------------------------------ stock movement ------------------------------- */
+
+const StockDialog = ({ product, onClose, onDone }) => {
+    const toast = useToast();
+    const variants = product.variants?.length ? product.variants : [];
+
+    const [action, setAction] = useState("in");
+    const [color, setColor] = useState(variants[0]?.color || "");
+    const [size, setSize] = useState(variants[0]?.sizes?.[0]?.size || "");
+    const [quantity, setQuantity] = useState(1);
+    const [price, setPrice] = useState(product.price || "");
+    const [reason, setReason] = useState("");
+    const [customerName, setCustomerName] = useState("");
+    const [customerPhone, setCustomerPhone] = useState("");
+    const [paymentMode, setPaymentMode] = useState("Cash");
+    const [busy, setBusy] = useState(false);
+
+    const sizesForColor = variants.find((v) => v.color === color)?.sizes || [];
+    const isSale = action === "offline_sale";
+
+    const submit = async (event) => {
+        event.preventDefault();
+        setBusy(true);
+        try {
+            const body = {
+                action,
+                quantity: Number(quantity),
+                ...(color ? { color } : {}),
+                ...(size ? { size } : {}),
+                ...(reason ? { reason } : {}),
+                ...(isSale
+                    ? {
+                          price: Number(price) || undefined,
+                          customerName: customerName || undefined,
+                          customerPhone: customerPhone || undefined,
+                          paymentMode,
+                      }
+                    : {}),
+            };
+            await api.put(`/admin-main/products/${product._id}/stock`, body);
+            toast.success("Stock updated — the store shows the new count right away");
+            onDone();
+        } catch (error) {
+            toast.error(errorMessage(error, "Could not update the stock"));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <Modal title={product.name} onClose={onClose}>
+            <form onSubmit={submit} className="space-y-3">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {ACTIONS.map((a) => (
+                        <button
+                            key={a.id}
+                            type="button"
+                            onClick={() => setAction(a.id)}
+                            className={cn(
+                                "rounded-xl border p-2.5 text-left",
+                                action === a.id ? "border-ink bg-surface-alt" : "border-line"
+                            )}
+                            aria-pressed={action === a.id}
+                        >
+                            <span className="block text-xs font-bold uppercase tracking-wider">{a.label}</span>
+                            <span className="mt-0.5 block text-[11px] text-muted">{a.hint}</span>
+                        </button>
+                    ))}
+                </div>
+
+                <div className="grid gap-2 sm:grid-cols-3">
+                    <div>
+                        <label className="label" htmlFor="st-color">
+                            Colour
+                        </label>
+                        <select
+                            id="st-color"
+                            className="field"
+                            value={color}
+                            onChange={(e) => {
+                                setColor(e.target.value);
+                                const first = variants.find((v) => v.color === e.target.value)?.sizes?.[0]?.size;
+                                setSize(first || "");
+                            }}
+                        >
+                            {variants.map((v) => (
+                                <option key={v.color} value={v.color}>
+                                    {v.color}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                    <div>
+                        <label className="label" htmlFor="st-size">
+                            Size
+                        </label>
+                        <select id="st-size" className="field" value={size} onChange={(e) => setSize(e.target.value)}>
+                            {sizesForColor.map((row) => (
+                                <option key={row.size} value={row.size}>
+                                    {row.size} ({row.stock} left)
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                    <div>
+                        <label className="label" htmlFor="st-qty">
+                            {action === "adjust" ? "New count" : "Quantity"}
+                        </label>
+                        <input
+                            id="st-qty"
+                            className="field"
+                            type="number"
+                            min="0"
+                            value={quantity}
+                            onChange={(e) => setQuantity(e.target.value)}
+                            required
+                        />
+                    </div>
+                </div>
+
+                {isSale && (
+                    <div className="grid gap-2 sm:grid-cols-2">
+                        <div>
+                            <label className="label" htmlFor="st-price">
+                                Price each (₹)
+                            </label>
+                            <input
+                                id="st-price"
+                                className="field"
+                                type="number"
+                                min="0"
+                                value={price}
+                                onChange={(e) => setPrice(e.target.value)}
+                            />
+                        </div>
+                        <div>
+                            <label className="label" htmlFor="st-mode">
+                                Paid by
+                            </label>
+                            <select
+                                id="st-mode"
+                                className="field"
+                                value={paymentMode}
+                                onChange={(e) => setPaymentMode(e.target.value)}
+                            >
+                                {["Cash", "UPI", "Card", "Other"].map((m) => (
+                                    <option key={m} value={m}>
+                                        {m}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        <div>
+                            <label className="label" htmlFor="st-cname">
+                                Customer name (optional)
+                            </label>
+                            <input
+                                id="st-cname"
+                                className="field"
+                                value={customerName}
+                                onChange={(e) => setCustomerName(e.target.value)}
+                            />
+                        </div>
+                        <div>
+                            <label className="label" htmlFor="st-cphone">
+                                Customer phone (optional)
+                            </label>
+                            <input
+                                id="st-cphone"
+                                className="field"
+                                inputMode="numeric"
+                                maxLength={10}
+                                value={customerPhone}
+                                onChange={(e) => setCustomerPhone(e.target.value.replace(/\D/g, ""))}
+                            />
+                        </div>
+                    </div>
+                )}
+
+                <div>
+                    <label className="label" htmlFor="st-reason">
+                        Note (optional)
+                    </label>
+                    <input id="st-reason" className="field" value={reason} onChange={(e) => setReason(e.target.value)} />
+                </div>
+
+                <div className="flex gap-2 border-t border-line pt-3">
+                    <button type="button" onClick={onClose} className="btn-ghost text-xs">
+                        Cancel
+                    </button>
+                    <button type="submit" className="btn-primary ml-auto text-xs" disabled={busy}>
+                        {busy ? "Saving…" : "Apply"}
+                    </button>
+                </div>
+            </form>
+        </Modal>
+    );
+};
+
+/** Small centred dialog used by this screen only. */
+const Modal = ({ title, children, onClose }) => (
+    <div className="fixed inset-0 z-[80] flex items-end justify-center sm:items-center" role="dialog" aria-modal="true">
+        <button type="button" className="absolute inset-0 bg-black/45" onClick={onClose} aria-label="Close" />
+        <div className="relative max-h-[88dvh] w-full overflow-y-auto rounded-t-2xl bg-white p-4 sm:max-w-xl sm:rounded-2xl">
+            <div className="mb-3 flex items-center justify-between gap-3">
+                <h2 className="text-sm font-bold uppercase tracking-wider">{title}</h2>
+                <button type="button" onClick={onClose} className="text-xs font-bold text-muted hover:text-ink">
+                    Close
+                </button>
+            </div>
+            {children}
+        </div>
+    </div>
+);
 
 export default Products;

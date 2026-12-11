@@ -1,43 +1,44 @@
 import mongoose from "mongoose";
 
-const homePageSectionSchema = new mongoose.Schema({
-    type: { 
-        type: String, 
-        required: true,
-        enum: ['hero', 'featured-categories', 'trending-products', 'why-choose', 'new-arrivals', 'customer-reviews', 'newsletter', 'scrolling-text', 'custom']
+export const SECTION_TYPES = [
+    "hero",
+    "featured-categories",
+    "trending-products",
+    "new-arrivals",
+    "video-reels",
+    "customer-reviews",
+    "why-choose",
+    "newsletter",
+    "scrolling-text",
+    "custom",
+];
+
+const homePageSectionSchema = new mongoose.Schema(
+    {
+        type: { type: String, required: true, enum: SECTION_TYPES, index: true },
+        title: { type: String, trim: true },
+        subtitle: { type: String, trim: true },
+        order: { type: Number, required: true, default: 0, index: true },
+        isActive: { type: Boolean, default: true, index: true },
+        config: { type: mongoose.Schema.Types.Mixed, default: {} },
+        slides: [
+            {
+                title: String,
+                subtitle: String,
+                image: String,
+                mobileImage: String,
+                cta: String,
+                link: String,
+                _id: false,
+            },
+        ],
+        categories: [{ title: String, image: String, link: String, _id: false }],
+        reels: [{ title: String, video: String, poster: String, link: String, _id: false }],
+        /** Plain text only — rendered as text, never as HTML. */
+        content: { type: String, default: "" },
+        styles: { type: mongoose.Schema.Types.Mixed, default: {} },
     },
-    title: { type: String },
-    subtitle: { type: String },
-    order: { type: Number, required: true, default: 0 },
-    isActive: { type: Boolean, default: true },
-    config: { 
-        type: mongoose.Schema.Types.Mixed,
-        default: {}
-    },
-    // For hero sections
-    slides: [{
-        title: String,
-        subtitle: String,
-        image: String,
-        cta: String,
-        link: String
-    }],
-    // For featured categories
-    categories: [{
-        title: String,
-        image: String,
-        link: String
-    }],
-    // For custom content
-    content: { type: String },
-    styles: { type: mongoose.Schema.Types.Mixed, default: {} }
-}, { timestamps: true });
+    { timestamps: true }
+);
 
 export default mongoose.model("HomePageSection", homePageSectionSchema);
-
-
-
-
-
-
-

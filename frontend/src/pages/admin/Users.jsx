@@ -1,98 +1,168 @@
-import React, { useEffect, useState } from 'react';
-import api from '../../utils/api';
-import { Mail, Phone, Calendar, Shield } from 'lucide-react';
+import { useCallback, useEffect, useState } from "react";
+import { Search, ShieldCheck, ShieldOff, UserX, UserCheck } from "lucide-react";
+import api, { errorMessage } from "../../lib/api";
+import { EmptyRow, Pager, Panel, PanelHeader, TableWrap, Td, Th } from "../../components/admin/Bits";
+import { RowSkeleton } from "../../components/ui/Skeleton";
+import { dateLong, money } from "../../lib/format";
+import { useToast } from "../../context/ToastContext";
+import { useAuth } from "../../context/AuthContext";
 
 const Users = () => {
-    const [users, setUsers] = useState([]);
+    const toast = useToast();
+    const { user: me } = useAuth();
+
+    const [rows, setRows] = useState([]);
+    const [page, setPage] = useState(1);
+    const [pages, setPages] = useState(1);
+    const [total, setTotal] = useState(0);
+    const [keyword, setKeyword] = useState("");
+    const [role, setRole] = useState("");
     const [loading, setLoading] = useState(true);
 
-    useEffect(() => {
-        const fetchUsers = async () => {
-            try {
-                const { data } = await api.get('/admin/users');
-                setUsers(data);
-                setLoading(false);
-            } catch (error) {
-                console.error("Error fetching users:", error);
-                setLoading(false);
-            }
-        };
-        fetchUsers();
-    }, []);
+    const load = useCallback(async () => {
+        setLoading(true);
+        try {
+            const { data } = await api.get("/admin/users", {
+                params: { page, limit: 20, keyword: keyword || undefined, role: role || undefined },
+            });
+            setRows(data.users);
+            setPages(data.pages);
+            setTotal(data.total);
+        } catch (error) {
+            toast.error(errorMessage(error, "Could not load the customers"));
+        } finally {
+            setLoading(false);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [page, keyword, role]);
 
-    if (loading) {
-        return (
-            <div className="bg-white rounded-xl border border-gray-100 p-8 text-center">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-black mx-auto mb-4"></div>
-                <p className="text-gray-600">Loading Users...</p>
-            </div>
-        );
-    }
+    useEffect(() => {
+        load();
+    }, [load]);
+
+    const update = async (user, patch, successMessage) => {
+        try {
+            const { data } = await api.put(`/admin/users/${user._id}`, patch);
+            setRows((r) => r.map((u) => (u._id === user._id ? { ...u, ...data } : u)));
+            toast.success(successMessage);
+        } catch (error) {
+            toast.error(errorMessage(error, "Could not update that customer"));
+        }
+    };
 
     return (
-        <div className="bg-white rounded-xl border border-gray-100 overflow-hidden shadow-sm">
-            {users.length === 0 ? (
-                <div className="p-8 text-center text-gray-500">
-                    <p className="text-lg font-bold mb-2">No users found</p>
-                    <p className="text-sm">Users will appear here once they register.</p>
+        <>
+            <PanelHeader title="CUSTOMERS" subtitle={`${total} accounts`} />
+
+            <Panel>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                    <div className="relative flex-1">
+                        <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+                        <input
+                            className="field pl-9"
+                            placeholder="Name, email or phone"
+                            value={keyword}
+                            onChange={(e) => {
+                                setPage(1);
+                                setKeyword(e.target.value);
+                            }}
+                        />
+                    </div>
+                    <select
+                        className="field sm:w-40"
+                        value={role}
+                        onChange={(e) => {
+                            setPage(1);
+                            setRole(e.target.value);
+                        }}
+                    >
+                        <option value="">Everyone</option>
+                        <option value="user">Customers</option>
+                        <option value="admin">Admins</option>
+                    </select>
                 </div>
-            ) : (
-                <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                        <thead className="bg-gray-50 border-b border-gray-100 text-gray-500 text-xs uppercase font-bold tracking-wider">
-                            <tr>
-                                <th className="px-6 py-4">User</th>
-                                <th className="px-6 py-4">Contact</th>
-                                <th className="px-6 py-4">Role</th>
-                                <th className="px-6 py-4">Joined</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-50">
-                            {users.map((user) => (
-                            <tr key={user._id} className="hover:bg-gray-50 transition-colors">
-                                <td className="px-6 py-4">
-                                    <div className="flex items-center gap-3">
-                                        <div className="w-10 h-10 rounded-full bg-black text-white flex items-center justify-center font-bold">
-                                            {user.name.charAt(0).toUpperCase()}
-                                        </div>
-                                        <div>
-                                            <p className="font-bold text-black">{user.name}</p>
-                                            <p className="text-gray-400 text-xs">ID: {user._id.substring(0, 8)}...</p>
-                                        </div>
-                                    </div>
-                                </td>
-                                <td className="px-6 py-4 text-sm text-gray-600">
-                                    <div className="flex flex-col gap-1">
-                                        <div className="flex items-center gap-2">
-                                            <Mail size={14} className="text-gray-400" /> {user.email}
-                                        </div>
-                                        {user.phone && (
-                                            <div className="flex items-center gap-2">
-                                                <Phone size={14} className="text-gray-400" /> {user.phone}
+
+                <div className="mt-3">
+                    {loading ? (
+                        <RowSkeleton rows={5} />
+                    ) : (
+                        <TableWrap>
+                            <thead>
+                                <tr>
+                                    <Th>Customer</Th>
+                                    <Th>Joined</Th>
+                                    <Th>Orders</Th>
+                                    <Th>Spent</Th>
+                                    <Th>Role</Th>
+                                    <Th className="text-right">Actions</Th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {rows.length === 0 && <EmptyRow colSpan={6} message="No customers matched." />}
+                                {rows.map((user) => (
+                                    <tr key={user._id}>
+                                        <Td>
+                                            <p className="font-semibold">{user.name}</p>
+                                            <p className="text-[11px] text-muted">{user.email}</p>
+                                            {user.phone && <p className="text-[11px] text-muted">{user.phone}</p>}
+                                        </Td>
+                                        <Td className="text-xs text-muted">{dateLong(user.createdAt)}</Td>
+                                        <Td className="tabular-nums">{user.orderCount}</Td>
+                                        <Td className="tabular-nums">{money(user.totalSpent)}</Td>
+                                        <Td>
+                                            <span className="text-xs font-semibold">
+                                                {user.role === "admin" ? "Admin" : "Customer"}
+                                            </span>
+                                            {user.isBlocked && (
+                                                <span className="mt-0.5 block text-[10px] font-bold uppercase text-primary">
+                                                    Blocked
+                                                </span>
+                                            )}
+                                        </Td>
+                                        <Td className="text-right">
+                                            <div className="inline-flex flex-wrap justify-end gap-1">
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        update(
+                                                            user,
+                                                            { isBlocked: !user.isBlocked },
+                                                            user.isBlocked ? "Account unblocked" : "Account blocked"
+                                                        )
+                                                    }
+                                                    className="btn-outline text-xs"
+                                                    disabled={user._id === me?._id}
+                                                >
+                                                    {user.isBlocked ? <UserCheck size={13} /> : <UserX size={13} />}
+                                                    {user.isBlocked ? "Unblock" : "Block"}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        update(
+                                                            user,
+                                                            { role: user.role === "admin" ? "user" : "admin" },
+                                                            user.role === "admin" ? "Admin access removed" : "Made an admin"
+                                                        )
+                                                    }
+                                                    className="btn-outline text-xs"
+                                                    disabled={user._id === me?._id}
+                                                >
+                                                    {user.role === "admin" ? <ShieldOff size={13} /> : <ShieldCheck size={13} />}
+                                                    {user.role === "admin" ? "Remove admin" : "Make admin"}
+                                                </button>
                                             </div>
-                                        )}
-                                    </div>
-                                </td>
-                                <td className="px-6 py-4">
-                                    <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold uppercase ${user.role === 'admin' ? 'bg-black text-white' : 'bg-green-100 text-green-700'
-                                        }`}>
-                                        {user.role === 'admin' && <Shield size={12} />}
-                                        {user.role}
-                                    </span>
-                                </td>
-                                <td className="px-6 py-4 text-sm text-gray-500">
-                                    <div className="flex items-center gap-2">
-                                        <Calendar size={14} />
-                                        {new Date(user.createdAt).toLocaleDateString()}
-                                    </div>
-                                </td>
-                            </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                                        </Td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </TableWrap>
+                    )}
                 </div>
-            )}
-        </div>
+
+                <Pager page={page} pages={pages} onChange={setPage} />
+            </Panel>
+        </>
     );
 };
 

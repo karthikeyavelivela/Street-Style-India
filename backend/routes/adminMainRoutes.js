@@ -1,74 +1,102 @@
 import express from "express";
 import {
     authenticateStockAdmin,
-    getDashboardStats,
-    getProducts,
-    createProduct,
-    updateProduct,
-    deleteProduct,
-    updateProductStock,
-    getEmployees,
-    createEmployee,
-    updateEmployee,
-    deleteEmployee,
-    getDepartments,
+    changePin,
     createDepartment,
-    getExpenses,
+    createEmployee,
     createExpense,
-    updateExpense,
+    createOfflineSale,
+    createProduct,
+    deleteEmployee,
     deleteExpense,
+    deleteOfflineSale,
+    deleteProduct,
+    getDashboardStats,
+    getDepartments,
+    getEmployees,
+    getExpenses,
     getOfflineSales,
-    globalSearch
+    getProducts,
+    getReports,
+    getStockMovements,
+    getStockUploadSignature,
+    globalSearch,
+    logoutStockAdmin,
+    stockAdminMe,
+    updateEmployee,
+    updateExpense,
+    updateProduct,
+    updateProductStock,
 } from "../controllers/stockAdminController.js";
-import { protectStockAdmin } from "../middleware/stockAdminMiddleware.js";
+import { protectStockAdmin } from "../middleware/auth.js";
+import validate from "../middleware/validate.js";
+import { pinLimiter } from "../middleware/rateLimit.js";
+import {
+    changePinSchema,
+    dateRangeSchema,
+    employeeSchema,
+    expenseSchema,
+    offlineSaleSchema,
+    stockAuthSchema,
+    stockUpdateSchema,
+    uploadSignatureSchema,
+} from "../validators/adminValidators.js";
+import { createProductSchema, updateProductSchema } from "../validators/catalogValidators.js";
+import { z } from "zod";
+import { objectId } from "../validators/common.js";
 
 const router = express.Router();
+const idOnly = validate({ params: z.object({ id: objectId }) });
 
-// Authentication
-router.post("/auth", authenticateStockAdmin);
+router.post("/auth", pinLimiter, validate(stockAuthSchema), authenticateStockAdmin);
+router.post("/logout", logoutStockAdmin);
 
-// Dashboard
-router.get("/dashboard", protectStockAdmin, getDashboardStats);
+// Everything below requires a valid stock-admin session.
+router.use(protectStockAdmin);
 
-// Products
-router.route("/products")
-    .get(protectStockAdmin, getProducts)
-    .post(protectStockAdmin, createProduct);
+router.get("/me", stockAdminMe);
+router.post("/change-pin", validate(changePinSchema), changePin);
+router.get("/dashboard", getDashboardStats);
+router.get("/reports", validate(dateRangeSchema), getReports);
 
-router.route("/products/:id")
-    .put(protectStockAdmin, updateProduct)
-    .delete(protectStockAdmin, deleteProduct);
+router
+    .route("/products")
+    .get(validate(dateRangeSchema), getProducts)
+    .post(validate(createProductSchema), createProduct);
+router
+    .route("/products/:id")
+    .put(validate(updateProductSchema), updateProduct)
+    .delete(idOnly, deleteProduct);
+router.put("/products/:id/stock", validate(stockUpdateSchema), updateProductStock);
+router.get("/products/:id/movements", idOnly, getStockMovements);
 
-router.put("/products/:id/stock", protectStockAdmin, updateProductStock);
+router
+    .route("/sales")
+    .get(validate(dateRangeSchema), getOfflineSales)
+    .post(validate(offlineSaleSchema), createOfflineSale);
+router.delete("/sales/:id", idOnly, deleteOfflineSale);
 
-// Employees
-router.route("/employees")
-    .get(protectStockAdmin, getEmployees)
-    .post(protectStockAdmin, createEmployee);
+router
+    .route("/employees")
+    .get(validate(dateRangeSchema), getEmployees)
+    .post(validate(employeeSchema), createEmployee);
+router
+    .route("/employees/:id")
+    .put(validate({ params: z.object({ id: objectId }), body: employeeSchema.body.partial() }), updateEmployee)
+    .delete(idOnly, deleteEmployee);
 
-router.route("/employees/:id")
-    .put(protectStockAdmin, updateEmployee)
-    .delete(protectStockAdmin, deleteEmployee);
+router.route("/departments").get(getDepartments).post(createDepartment);
 
-// Departments
-router.route("/departments")
-    .get(protectStockAdmin, getDepartments)
-    .post(protectStockAdmin, createDepartment);
+router
+    .route("/expenses")
+    .get(validate(dateRangeSchema), getExpenses)
+    .post(validate(expenseSchema), createExpense);
+router
+    .route("/expenses/:id")
+    .put(validate({ params: z.object({ id: objectId }), body: expenseSchema.body.partial() }), updateExpense)
+    .delete(idOnly, deleteExpense);
 
-// Expenses
-router.route("/expenses")
-    .get(protectStockAdmin, getExpenses)
-    .post(protectStockAdmin, createExpense);
-
-router.route("/expenses/:id")
-    .put(protectStockAdmin, updateExpense)
-    .delete(protectStockAdmin, deleteExpense);
-
-// Offline Sales
-router.get("/sales", protectStockAdmin, getOfflineSales);
-
-// Global Search
-router.get("/search", protectStockAdmin, globalSearch);
+router.get("/search", globalSearch);
+router.post("/uploads/signature", validate(uploadSignatureSchema), getStockUploadSignature);
 
 export default router;
-

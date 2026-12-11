@@ -1,69 +1,139 @@
 @import "tailwindcss";
 
+/* ---------------------------------------------------------------------------
+   Brand tokens. The five brand colours are fixed; everything else is a tint
+   or shade of them, so nothing new enters the palette.
+   --------------------------------------------------------------------------- */
 @theme {
-  --color-primary: #DC143C;
-  --color-secondary: #5C4033;
-  --color-text: #000000;
-  --color-text-secondary: #666666;
-  --color-border: #E5E5E5;
-  --color-background: #FFFFFF;
+    --color-primary: #dc143c;
+    --color-primary-50: #fdf2f4;
+    --color-primary-100: #fbe3e8;
+    --color-primary-200: #f5bcc7;
+    --color-primary-400: #e8486a;
+    --color-primary-600: #c01134;
+    --color-primary-700: #9c0e2a;
+    --color-primary-900: #5e0819;
 
-  --animate-fade-in: fadeIn 0.4s ease-in-out;
-  --animate-fade-out: fadeOut 0.4s ease-in-out;
+    --color-secondary: #5c4033;
+    --color-secondary-50: #f7f4f2;
+    --color-secondary-100: #ece5e0;
+    --color-secondary-300: #c2ab9e;
+    --color-secondary-600: #4a332a;
+    --color-secondary-800: #2e201a;
 
-  @keyframes fadeIn {
-    0% {
-      opacity: 0;
-    }
+    --color-ink: #000000;
+    --color-muted: #666666;
+    --color-line: #e5e5e5;
+    --color-surface: #ffffff;
+    --color-surface-alt: #fafafa;
 
-    100% {
-      opacity: 1;
-    }
-  }
+    --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+    --font-display: "Archivo Black", "Inter", sans-serif;
 
-  @keyframes fadeOut {
-    0% {
-      opacity: 1;
-    }
+    --radius-card: 14px;
 
-    100% {
-      opacity: 0;
-    }
-  }
+    --animate-marquee: marquee 26s linear infinite;
+    --animate-shimmer: shimmer 1.4s ease-in-out infinite;
 
-  @keyframes marquee {
-    0% {
-      transform: translateX(0);
+    @keyframes marquee {
+        from { transform: translateX(0); }
+        to { transform: translateX(-50%); }
     }
-    100% {
-      transform: translateX(-50%);
+    @keyframes shimmer {
+        0% { opacity: 0.55; }
+        50% { opacity: 1; }
+        100% { opacity: 0.55; }
     }
-  }
 }
 
-.animate-marquee {
-  animation: marquee 20s linear infinite;
-  display: inline-flex;
+@layer base {
+    * {
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    html {
+        scroll-behavior: smooth;
+        -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+        margin: 0;
+        background-color: var(--color-surface);
+        color: var(--color-ink);
+        font-family: var(--font-sans);
+        -webkit-font-smoothing: antialiased;
+        /* Stops iOS rubber-banding behind the fixed bottom nav. */
+        overscroll-behavior-y: none;
+    }
+
+    h1, h2, h3, .font-display {
+        font-family: var(--font-display);
+        letter-spacing: -0.01em;
+    }
+
+    /* A visible focus ring for keyboard users on every interactive element. */
+    :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 2px;
+        border-radius: 4px;
+    }
+
+    img {
+        /* Prevents layout shift while lazy images load. */
+        background-color: var(--color-surface-alt);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after {
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: 0.01ms !important;
+            scroll-behavior: auto !important;
+        }
+    }
 }
 
-/* Base styles */
-body {
-  background-color: var(--color-background);
-  color: var(--color-text);
-  font-family: 'Inter', sans-serif;
-  margin: 0;
-  padding: 0;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
+@layer components {
+    /* Shared, so a tap target is never smaller than 44px on a phone. */
+    /* One base rule for every button variant: Tailwind 4 cannot @apply a custom
+       class, so the shared part lives in a selector list instead. */
+    :is(.btn, .btn-primary, .btn-dark, .btn-outline, .btn-ghost) {
+        @apply inline-flex items-center justify-center gap-2 min-h-11 px-5 rounded-full
+               font-semibold text-sm tracking-wide transition-colors duration-200
+               disabled:opacity-60 disabled:cursor-not-allowed;
+    }
+    .btn-primary { @apply bg-primary text-white hover:bg-primary-600 active:bg-primary-700; }
+    .btn-dark    { @apply bg-ink text-white hover:bg-secondary-800; }
+    .btn-outline { @apply border border-ink text-ink hover:bg-ink hover:text-white; }
+    .btn-ghost   { @apply text-ink hover:bg-surface-alt; }
 
-/* Hide scrollbar for horizontal scroll containers */
-.scrollbar-hide {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
-.scrollbar-hide::-webkit-scrollbar {
-  display: none;
-}
+    .field {
+        @apply w-full min-h-12 rounded-xl border border-line bg-white px-4 text-base
+               text-ink placeholder:text-muted/70
+               focus:border-ink focus:outline-none focus:ring-2 focus:ring-primary/20;
+    }
+    .field-error { @apply border-primary focus:border-primary focus:ring-primary/25; }
 
-/* Utility overrides if necessary */
+    .label { @apply block text-xs font-semibold uppercase tracking-wider text-muted mb-1.5; }
+
+    .card { @apply rounded-[var(--radius-card)] border border-line bg-white; }
+
+    .chip {
+        @apply inline-flex items-center gap-1.5 min-h-9 rounded-full border border-line
+               px-3.5 text-sm font-medium transition-colors;
+    }
+    .chip-active { @apply border-ink bg-ink text-white; }
+
+    .section { @apply px-4 py-10 sm:px-6 md:py-14 lg:px-8; }
+    .shell { @apply mx-auto w-full max-w-7xl; }
+
+    .eyebrow { @apply text-[11px] font-bold uppercase tracking-[0.18em] text-primary; }
+
+    .skeleton { @apply animate-shimmer rounded-lg bg-line; }
+
+    .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+
+    /* Keeps content clear of the iPhone home indicator and our bottom nav. */
+    .safe-bottom { padding-bottom: max(env(safe-area-inset-bottom), 0.5rem); }
+}

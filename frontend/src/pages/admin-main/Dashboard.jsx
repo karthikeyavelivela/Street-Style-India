@@ -1,109 +1,146 @@
-import React, { useState, useEffect } from 'react';
-import { Package, Users, DollarSign, TrendingUp, AlertTriangle, Warehouse } from 'lucide-react';
-import api from '../../utils/api';
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { AlertTriangle, Boxes, IndianRupee, Receipt, TrendingUp, Wallet } from "lucide-react";
+import api, { errorMessage } from "../../lib/api";
+import { EmptyRow, Panel, PanelHeader, StatCard, TableWrap, Td, Th } from "../../components/admin/Bits";
+import { RowSkeleton } from "../../components/ui/Skeleton";
+import { money } from "../../lib/format";
+import { useToast } from "../../context/ToastContext";
 
-const Dashboard = ({ searchQuery }) => {
-    const [stats, setStats] = useState({
-        totalProducts: 0,
-        totalEmployees: 0,
-        totalOfflineSales: 0,
-        totalExpenses: 0,
-        monthlyExpenses: 0,
-        totalStock: 0,
-        availableStock: 0,
-        lowStockAlerts: 0
-    });
-    const [loading, setLoading] = useState(true);
+const Dashboard = () => {
+    const toast = useToast();
+    const [stats, setStats] = useState(null);
 
     useEffect(() => {
-        fetchStats();
+        api.get("/admin-main/dashboard")
+            .then(({ data }) => setStats(data))
+            .catch((error) => toast.error(errorMessage(error, "Could not load the dashboard")));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const fetchStats = async () => {
-        try {
-            const stockAdminInfo = JSON.parse(localStorage.getItem('stockAdminInfo') || '{}');
-            const token = stockAdminInfo.token;
-            
-            const { data } = await api.get('/admin-main/dashboard', {
-                headers: { Authorization: `Bearer ${token}` }
-            });
-            setStats(data);
-            setLoading(false);
-        } catch (error) {
-            console.error('Error fetching dashboard stats:', error);
-            setLoading(false);
-        }
-    };
-
-    if (loading) {
-        return <div className="text-center py-8">Loading Dashboard...</div>;
-    }
-
-    const statCards = [
-        { title: 'Total Products', value: stats.totalProducts, icon: Package, color: 'bg-blue-500' },
-        { title: 'Total Employees', value: stats.totalEmployees, icon: Users, color: 'bg-green-500' },
-        { title: 'Offline Sales', value: `₹${stats.totalOfflineSales.toLocaleString()}`, icon: DollarSign, color: 'bg-purple-500' },
-        { title: 'Total Expenses', value: `₹${stats.totalExpenses.toLocaleString()}`, icon: TrendingUp, color: 'bg-red-500' },
-        { title: 'Available Stock', value: stats.availableStock, icon: Warehouse, color: 'bg-orange-500' },
-        { title: 'Low Stock Alerts', value: stats.lowStockAlerts, icon: AlertTriangle, color: 'bg-yellow-500' },
-    ];
+    if (!stats) return <RowSkeleton rows={4} />;
 
     return (
-        <div className="space-y-8">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {statCards.map((card, index) => {
-                    const Icon = card.icon;
-                    return (
-                        <div key={index} className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <p className="text-gray-500 text-sm font-medium mb-1">{card.title}</p>
-                                    <h3 className="text-2xl font-black">{card.value}</h3>
-                                </div>
-                                <div className={`p-4 rounded-full ${card.color}`}>
-                                    <Icon size={24} className="text-white" />
-                                </div>
-                            </div>
-                        </div>
-                    );
-                })}
+        <>
+            <PanelHeader title="STOCK DASHBOARD" subtitle="Counter sales, stock and running costs" />
+
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+                <StatCard label="Sold today" value={money(stats.todaySales)} hint={`${stats.todayUnits} pieces`} icon={IndianRupee} tone="primary" />
+                <StatCard label="This week" value={money(stats.weekSales)} icon={Receipt} />
+                <StatCard label="This month" value={money(stats.monthSales)} icon={Receipt} />
+                <StatCard label="Profit this month" value={money(stats.profitThisMonth)} hint="counter sales minus expenses" icon={TrendingUp} />
+                <StatCard label="Stock on hand" value={stats.availableStock} hint={`${stats.totalStock} total`} icon={Boxes} />
+                <StatCard label="Stock value" value={money(stats.stockValue)} icon={IndianRupee} />
+                <StatCard label="Expenses this month" value={money(stats.monthlyExpenses)} icon={Wallet} />
+                <StatCard
+                    label="Low stock"
+                    value={stats.lowStockAlerts}
+                    hint="need a refill"
+                    icon={AlertTriangle}
+                    tone={stats.lowStockAlerts ? "primary" : "default"}
+                />
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-                    <h3 className="font-bold mb-4">Monthly Expenses</h3>
-                    <p className="text-3xl font-black text-red-600">₹{stats.monthlyExpenses.toLocaleString()}</p>
-                    <p className="text-sm text-gray-500 mt-2">Current month total</p>
-                </div>
-                <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-                    <h3 className="font-bold mb-4">Stock Status</h3>
-                    <div className="space-y-2">
-                        <div className="flex justify-between">
-                            <span className="text-gray-600">Total Stock</span>
-                            <span className="font-bold">{stats.totalStock}</span>
-                        </div>
-                        <div className="flex justify-between">
-                            <span className="text-gray-600">Available</span>
-                            <span className="font-bold text-green-600">{stats.availableStock}</span>
-                        </div>
-                        {stats.lowStockAlerts > 0 && (
-                            <div className="mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
-                                <p className="text-sm font-bold text-yellow-700">
-                                    ⚠️ {stats.lowStockAlerts} products need restocking
-                                </p>
-                            </div>
-                        )}
+            <div className="mt-4 grid gap-3 lg:grid-cols-3">
+                <Panel title="Counter sales, last 7 days" className="lg:col-span-2">
+                    <div className="h-60">
+                        <ResponsiveContainer width="100%" height="100%">
+                            <AreaChart data={stats.salesSeries}>
+                                <defs>
+                                    <linearGradient id="sales" x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="0%" stopColor="#DC143C" stopOpacity={0.35} />
+                                        <stop offset="100%" stopColor="#DC143C" stopOpacity={0} />
+                                    </linearGradient>
+                                </defs>
+                                <CartesianGrid strokeDasharray="3 3" stroke="#E5E5E5" vertical={false} />
+                                <XAxis dataKey="name" tick={{ fontSize: 10 }} stroke="#666666" />
+                                <YAxis tick={{ fontSize: 11 }} stroke="#666666" width={55} />
+                                <Tooltip formatter={(value, key) => (key === "revenue" ? money(value) : value)} />
+                                <Area type="monotone" dataKey="revenue" stroke="#DC143C" strokeWidth={2} fill="url(#sales)" />
+                            </AreaChart>
+                        </ResponsiveContainer>
                     </div>
-                </div>
+                </Panel>
+
+                <Panel title="Expenses by category">
+                    <ul className="space-y-2">
+                        {(stats.expenseByCategory || []).length === 0 && (
+                            <li className="py-6 text-center text-xs text-muted">Nothing recorded yet.</li>
+                        )}
+                        {(stats.expenseByCategory || []).map((row) => (
+                            <li key={row.name} className="flex items-center justify-between text-sm">
+                                <span className="truncate">{row.name}</span>
+                                <span className="tabular-nums font-semibold">{money(row.value)}</span>
+                            </li>
+                        ))}
+                    </ul>
+                </Panel>
             </div>
-        </div>
+
+            <div className="mt-3 grid gap-3 lg:grid-cols-2">
+                <Panel
+                    title="Best sellers at the counter"
+                    action={
+                        <Link to="/admin-main/sales" className="text-xs font-bold text-primary">
+                            All sales
+                        </Link>
+                    }
+                >
+                    <TableWrap>
+                        <thead>
+                            <tr>
+                                <Th>Product</Th>
+                                <Th>Pieces</Th>
+                                <Th>Revenue</Th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {(stats.topSellers || []).length === 0 && <EmptyRow colSpan={3} message="No counter sales yet." />}
+                            {(stats.topSellers || []).map((row) => (
+                                <tr key={row._id || row.name}>
+                                    <Td className="font-semibold">{row._id}</Td>
+                                    <Td className="tabular-nums">{row.units}</Td>
+                                    <Td className="tabular-nums">{money(row.revenue)}</Td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </TableWrap>
+                </Panel>
+
+                <Panel
+                    title="Refill these"
+                    action={
+                        <Link to="/admin-main/products" className="text-xs font-bold text-primary">
+                            Manage stock
+                        </Link>
+                    }
+                >
+                    <TableWrap>
+                        <thead>
+                            <tr>
+                                <Th>Product</Th>
+                                <Th>Left</Th>
+                                <Th>Alert at</Th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {(stats.lowStockProducts || []).length === 0 && (
+                                <EmptyRow colSpan={3} message="Everything is above its alert level." />
+                            )}
+                            {(stats.lowStockProducts || []).map((p) => (
+                                <tr key={p._id}>
+                                    <Td className="font-semibold">{p.name}</Td>
+                                    <Td className="tabular-nums text-primary">{p.availableStock}</Td>
+                                    <Td className="tabular-nums text-muted">{p.lowStockThreshold}</Td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </TableWrap>
+                </Panel>
+            </div>
+        </>
     );
 };
 
 export default Dashboard;
-
-
-
-
-
-

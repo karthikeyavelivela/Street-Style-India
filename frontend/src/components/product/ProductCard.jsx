@@ -1,62 +1,115 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
-import { Heart, ShoppingCart, Eye } from 'lucide-react';
+import { memo } from "react";
+import { Link } from "react-router-dom";
+import { motion } from "framer-motion";
+import { Heart } from "lucide-react";
+import cn from "../../lib/cn";
+import Img from "../ui/Img";
+import Price from "../ui/Price";
+import Rating from "../ui/Rating";
+import { useWishlist } from "../../context/WishlistContext";
+import { swatchFor } from "../../lib/format";
 
-const ProductCard = ({ product }) => {
-    const productId = product._id || product.id;
+const TAG_LABEL = { hot: "Hot", new: "New", sale: "Sale" };
+
+const ProductCard = ({ product, priority = false, className }) => {
+    const { has, toggle } = useWishlist();
+    const id = product._id || product.id;
+    const to = `/product/${product.slug || id}`;
+    const saved = has(id);
+
+    const price = product.finalPrice ?? product.price;
+    const colors = (product.variants || []).map((v) => ({ color: v.color, hex: v.colorHex })).slice(0, 4);
+    const soldOut = (product.availableStock ?? 1) <= 0;
+
     return (
-        <div className="group relative">
-            <Link to={`/product/${productId}`} className="block relative overflow-hidden rounded-lg bg-gray-100 aspect-[3/4]">
-                {/* Discount Badge */}
-                {product.discount > 0 && (
-                    <span className="absolute top-2 left-2 bg-primary text-white text-xs font-bold px-2 py-1 rounded z-10">
-                        -{product.discount}%
-                    </span>
-                )}
+        <motion.article
+            initial={{ opacity: 0, y: 12 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, margin: "-40px" }}
+            transition={{ duration: 0.3, ease: "easeOut" }}
+            className={cn("group relative", className)}
+        >
+            <Link to={to} className="block">
+                <div className="relative aspect-[3/4] overflow-hidden rounded-[var(--radius-card)] bg-surface-alt">
+                    <Img
+                        src={product.images?.[0] || product.variants?.[0]?.images?.[0]}
+                        alt={product.name}
+                        width={600}
+                        height={800}
+                        priority={priority}
+                        sizes="(max-width: 640px) 48vw, (max-width: 1024px) 32vw, 300px"
+                        wrapperClassName="h-full w-full"
+                        className="transition-transform duration-500 group-hover:scale-[1.04]"
+                    />
 
-                {/* Wishlist Button */}
-                <button className="absolute top-2 right-2 bg-white/80 p-2 rounded-full text-gray-800 hover:text-primary hover:bg-white transition-colors z-10 opacity-0 group-hover:opacity-100 transform translate-x-4 group-hover:translate-x-0 duration-300">
-                    <Heart size={18} />
-                </button>
+                    {/* Second photo fades in on hover — desktop nicety, no cost on mobile. */}
+                    {product.images?.[1] && (
+                        <Img
+                            src={product.images[1]}
+                            alt=""
+                            width={600}
+                            height={800}
+                            sizes="(max-width: 640px) 48vw, 300px"
+                            wrapperClassName="absolute inset-0 hidden h-full w-full opacity-0 transition-opacity duration-500 group-hover:opacity-100 lg:block"
+                        />
+                    )}
 
-                {/* Images */}
-                <img
-                    src={product.image1 || product.images?.[0]}
-                    alt={product.name}
-                    className="w-full h-full object-cover object-center transition-opacity duration-500 group-hover:opacity-0"
-                />
-                <img
-                    src={product.image2 || product.images?.[1] || product.image1 || product.images?.[0]}
-                    alt={product.name}
-                    className="absolute inset-0 w-full h-full object-cover object-center opacity-0 transition-opacity duration-500 group-hover:opacity-100"
-                />
+                    <div className="absolute left-2 top-2 flex flex-col items-start gap-1">
+                        {product.discount > 0 && (
+                            <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-white">
+                                {product.discount}% OFF
+                            </span>
+                        )}
+                        {TAG_LABEL[product.tag] && (
+                            <span className="rounded-full bg-ink px-2 py-0.5 text-[10px] font-bold uppercase text-white">
+                                {TAG_LABEL[product.tag]}
+                            </span>
+                        )}
+                    </div>
 
-                {/* Action Buttons Overlay */}
-                <div className="absolute bottom-0 left-0 right-0 p-4 translate-y-full group-hover:translate-y-0 transition-transform duration-300 flex justify-center space-x-2">
-                    <button className="bg-white text-black hover:bg-primary hover:text-white p-3 rounded-full shadow-lg transition-colors" title="Quick View">
-                        <Eye size={18} />
-                    </button>
-                    <button className="bg-white text-black hover:bg-primary hover:text-white p-3 rounded-full shadow-lg transition-colors" title="Add to Cart">
-                        <ShoppingCart size={18} />
-                    </button>
-                </div>
-            </Link>
-
-            <div className="mt-4">
-                <h3 className="text-sm text-gray-700 font-medium truncate">
-                    <Link to={`/product/${productId}`}>{product.name}</Link>
-                </h3>
-                <div className="flex items-center space-x-2 mt-1">
-                    <span className="text-lg font-bold text-gray-900">₹{product.price}</span>
-                    {product.discount > 0 && (
-                        <span className="text-sm text-gray-500 line-through">
-                            ₹{Math.round(product.price * (100 / (100 - product.discount)))}
+                    {soldOut && (
+                        <span className="absolute inset-x-0 bottom-0 bg-ink/85 py-1.5 text-center text-[11px] font-bold uppercase tracking-widest text-white">
+                            Sold out
                         </span>
                     )}
                 </div>
+            </Link>
+
+            <button
+                type="button"
+                onClick={() => toggle(id)}
+                aria-label={saved ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`}
+                aria-pressed={saved}
+                className="absolute right-2 top-2 flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-ink shadow-sm backdrop-blur transition-colors hover:text-primary"
+            >
+                <Heart size={17} className={saved ? "fill-primary text-primary" : ""} />
+            </button>
+
+            <div className="mt-2.5 space-y-1">
+                <h3 className="text-[13px] font-semibold leading-snug">
+                    <Link to={to} className="line-clamp-2 hover:text-primary">
+                        {product.name}
+                    </Link>
+                </h3>
+                <Price price={price} mrp={product.price} discount={product.discount} size="sm" />
+                {product.ratingCount > 0 && (
+                    <Rating value={product.ratingAverage} count={product.ratingCount} size={11} />
+                )}
+                {colors.length > 1 && (
+                    <div className="flex items-center gap-1 pt-0.5" aria-label={`${colors.length} colours`}>
+                        {colors.map(({ color, hex }) => (
+                            <span
+                                key={color}
+                                title={color}
+                                style={{ backgroundColor: swatchFor(color, hex) }}
+                                className="h-3 w-3 rounded-full border border-line"
+                            />
+                        ))}
+                    </div>
+                )}
             </div>
-        </div>
+        </motion.article>
     );
 };
 
-export default ProductCard;
+export default memo(ProductCard);

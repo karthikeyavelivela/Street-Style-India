@@ -1,89 +1,174 @@
-import React, { useEffect, useState } from 'react';
-import api from '../../utils/api';
-import { Trash2, EyeOff, Eye } from 'lucide-react';
-import { toast } from 'react-toastify';
+import { useCallback, useEffect, useState } from "react";
+import { Eye, EyeOff, Trash2 } from "lucide-react";
+import api, { errorMessage } from "../../lib/api";
+import { EmptyRow, Pager, Panel, PanelHeader, TableWrap, Td, Th } from "../../components/admin/Bits";
+import Rating from "../../components/ui/Rating";
+import { RowSkeleton } from "../../components/ui/Skeleton";
+import { dateLong } from "../../lib/format";
+import { useToast } from "../../context/ToastContext";
+import cn from "../../lib/cn";
+
+const FILTERS = [
+    { id: "all", label: "All" },
+    { id: "published", label: "Published" },
+    { id: "hidden", label: "Hidden" },
+];
 
 const Reviews = () => {
-    const [reviews, setReviews] = useState([]);
+    const toast = useToast();
+
+    const [rows, setRows] = useState([]);
+    const [page, setPage] = useState(1);
+    const [pages, setPages] = useState(1);
+    const [total, setTotal] = useState(0);
+    const [status, setStatus] = useState("all");
     const [loading, setLoading] = useState(true);
 
-    const fetchReviews = async () => {
+    const load = useCallback(async () => {
+        setLoading(true);
         try {
-            const { data } = await api.get('/reviews', { params: { status: 'all' } });
-            setReviews(data);
+            const { data } = await api.get("/reviews", { params: { page, limit: 20, status } });
+            setRows(data.reviews);
+            setPages(data.pages);
+            setTotal(data.total);
         } catch (error) {
-            toast.error('Failed to load reviews');
+            toast.error(errorMessage(error, "Could not load the reviews"));
         } finally {
             setLoading(false);
         }
-    };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [page, status]);
 
     useEffect(() => {
-        fetchReviews();
-    }, []);
+        load();
+    }, [load]);
 
-    const toggleStatus = async (review) => {
+    const setReviewStatus = async (review, next) => {
         try {
-            await api.put(`/reviews/${review._id}`, { status: review.status === 'published' ? 'hidden' : 'published' });
-            toast.success('Review status updated');
-            fetchReviews();
+            const { data } = await api.put(`/reviews/${review._id}`, { status: next });
+            setRows((r) => r.map((x) => (x._id === review._id ? { ...x, status: data.status } : x)));
+            toast.success(next === "published" ? "Review published" : "Review hidden");
         } catch (error) {
-            toast.error('Could not update review');
+            toast.error(errorMessage(error, "Could not change that review"));
         }
     };
 
-    const deleteReview = async (id) => {
-        if (!window.confirm('Delete this review?')) return;
+    const remove = async (review) => {
+        if (!window.confirm("Delete this review? This cannot be undone.")) return;
         try {
-            await api.delete(`/reviews/${id}`);
-            toast.success('Review deleted');
-            fetchReviews();
+            await api.delete(`/reviews/${review._id}`);
+            toast.success("Review deleted");
+            await load();
         } catch (error) {
-            toast.error('Could not delete review');
+            toast.error(errorMessage(error, "Could not delete that review"));
         }
     };
-
-    if (loading) return <div>Loading reviews...</div>;
 
     return (
-        <div className="space-y-4">
-            <div className="bg-white border border-gray-100 rounded-xl p-4 shadow-sm">
-                <h3 className="text-xl font-black mb-4">Customer Reviews</h3>
-                {reviews.length === 0 && <p className="text-gray-500">No reviews yet.</p>}
-                <div className="space-y-3">
-                    {reviews.map((rev) => (
-                        <div key={rev._id} className="border border-gray-100 rounded-lg p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-                            <div className="flex items-start gap-3">
-                                <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center font-bold text-sm">
-                                    {rev.name?.slice(0, 2) || 'RV'}
-                                </div>
-                                <div>
-                                    <div className="flex items-center gap-2">
-                                        <span className="font-bold">{rev.name}</span>
-                                        <span className="text-xs bg-gray-100 px-2 py-1 rounded-full">{rev.rating} ★</span>
-                                        <span className="text-xs text-gray-500">{rev.productId?.name}</span>
-                                    </div>
-                                    <p className="text-sm text-gray-600 mt-1">{rev.comment}</p>
-                                </div>
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <span className={`text-xs font-bold px-2 py-1 rounded-full ${rev.status === 'published' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'}`}>
-                                    {rev.status}
-                                </span>
-                                <button onClick={() => toggleStatus(rev)} className="px-3 py-2 border rounded text-sm flex items-center gap-1">
-                                    {rev.status === 'published' ? <EyeOff size={16} /> : <Eye size={16} />} {rev.status === 'published' ? 'Hide' : 'Publish'}
-                                </button>
-                                <button onClick={() => deleteReview(rev._id)} className="p-2 text-red-600 hover:bg-red-50 rounded">
-                                    <Trash2 size={16} />
-                                </button>
-                            </div>
-                        </div>
+        <>
+            <PanelHeader title="REVIEWS" subtitle={`${total} in total`} />
+
+            <Panel>
+                <div className="flex gap-2">
+                    {FILTERS.map((f) => (
+                        <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => {
+                                setPage(1);
+                                setStatus(f.id);
+                            }}
+                            className={cn("chip", status === f.id && "chip-active")}
+                            aria-pressed={status === f.id}
+                        >
+                            {f.label}
+                        </button>
                     ))}
                 </div>
-            </div>
-        </div>
+
+                <div className="mt-3">
+                    {loading ? (
+                        <RowSkeleton rows={5} />
+                    ) : (
+                        <TableWrap>
+                            <thead>
+                                <tr>
+                                    <Th>Review</Th>
+                                    <Th>Product</Th>
+                                    <Th>Rating</Th>
+                                    <Th>State</Th>
+                                    <Th className="text-right">Actions</Th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {rows.length === 0 && <EmptyRow colSpan={5} message="No reviews here." />}
+                                {rows.map((review) => (
+                                    <tr key={review._id}>
+                                        <Td>
+                                            <p className="font-semibold">
+                                                {review.name}
+                                                {review.verifiedPurchase && (
+                                                    <span className="ml-2 rounded-full bg-primary-50 px-1.5 py-0.5 text-[9px] font-bold uppercase text-primary">
+                                                        Verified
+                                                    </span>
+                                                )}
+                                            </p>
+                                            {review.title && <p className="text-xs font-semibold">{review.title}</p>}
+                                            <p className="mt-0.5 max-w-md text-xs leading-relaxed text-muted">{review.comment}</p>
+                                            <p className="mt-0.5 text-[11px] text-muted">{dateLong(review.createdAt)}</p>
+                                        </Td>
+                                        <Td className="text-xs">{review.productId?.name || "—"}</Td>
+                                        <Td>
+                                            <Rating value={review.rating} size={13} />
+                                        </Td>
+                                        <Td>
+                                            <span
+                                                className={cn(
+                                                    "rounded-full px-2 py-0.5 text-[10px] font-bold uppercase",
+                                                    review.status === "published"
+                                                        ? "bg-primary text-white"
+                                                        : "bg-surface-alt text-muted"
+                                                )}
+                                            >
+                                                {review.status}
+                                            </span>
+                                        </Td>
+                                        <Td className="text-right">
+                                            <div className="inline-flex gap-1">
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setReviewStatus(
+                                                            review,
+                                                            review.status === "published" ? "hidden" : "published"
+                                                        )
+                                                    }
+                                                    className="btn-outline text-xs"
+                                                >
+                                                    {review.status === "published" ? <EyeOff size={13} /> : <Eye size={13} />}
+                                                    {review.status === "published" ? "Hide" : "Publish"}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => remove(review)}
+                                                    className="flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-primary-50 hover:text-primary"
+                                                    aria-label="Delete this review"
+                                                >
+                                                    <Trash2 size={15} />
+                                                </button>
+                                            </div>
+                                        </Td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </TableWrap>
+                    )}
+                </div>
+
+                <Pager page={page} pages={pages} onChange={setPage} />
+            </Panel>
+        </>
     );
 };
 
 export default Reviews;
-

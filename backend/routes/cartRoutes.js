@@ -1,34 +1,30 @@
 import express from "express";
 import {
-    getCart,
     addToCart,
-    updateCartItem,
+    clearCart,
+    getCart,
+    mergeCart,
     removeFromCart,
-    clearCart
+    updateCartItem,
 } from "../controllers/cartController.js";
-import { protect } from "../middleware/authMiddleware.js";
+import { protect } from "../middleware/auth.js";
+import validate from "../middleware/validate.js";
+import {
+    addToCartSchema,
+    cartItemParam,
+    mergeCartSchema,
+    updateCartItemSchema,
+} from "../validators/catalogValidators.js";
 
 const router = express.Router();
 
-router.route("/")
-    .get(protect, getCart)
-    .post(protect, addToCart)
-    .delete(protect, clearCart);
+router.use(protect);
 
-router.route("/:itemId")
-    .put(protect, updateCartItem)
-    .delete(protect, removeFromCart);
+router.route("/").get(getCart).post(validate(addToCartSchema), addToCart).delete(clearCart);
+router.post("/merge", validate(mergeCartSchema), mergeCart);
+router
+    .route("/:itemId")
+    .put(validate(updateCartItemSchema), updateCartItem)
+    .delete(validate(cartItemParam), removeFromCart);
 
 export default router;
-
-
-
-
-
-
-
-
-
-
-
-

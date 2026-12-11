@@ -1,39 +1,36 @@
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 
-const stockAdminSchema = new mongoose.Schema({
-    pin: { 
-        type: String, 
-        required: true
+const stockAdminSchema = new mongoose.Schema(
+    {
+        name: { type: String, required: true, trim: true },
+        username: { type: String, required: true, unique: true, lowercase: true, trim: true },
+        /** 6-digit PIN, stored hashed. */
+        pin: { type: String, required: true, select: false },
+        isActive: { type: Boolean, default: true },
+        lastLogin: { type: Date },
+        failedAttempts: { type: Number, default: 0 },
+        lockedUntil: { type: Date },
     },
-    name: { type: String, required: true },
-    isActive: { type: Boolean, default: true },
-    lastLogin: { type: Date }
-}, { timestamps: true });
+    { timestamps: true }
+);
 
-// Hash PIN before saving
-stockAdminSchema.pre('save', async function(next) {
-    if (!this.isModified('pin')) {
-        return next();
+stockAdminSchema.pre("save", async function hashPin() {
+    if (!this.isModified("pin")) return;
+    if (!/^\d{6}$/.test(this.pin)) {
+        throw new Error("PIN must be exactly 6 digits");
     }
-    // Validate PIN length before hashing
-    if (this.pin && this.pin.length !== 6 && !this.pin.startsWith('$2')) {
-        // If PIN is not 6 digits and not already hashed, it's invalid
-        const error = new Error('PIN must be exactly 6 digits');
-        return next(error);
-    }
-    // Only hash if not already hashed (bcrypt hashes start with $2)
-    if (this.pin && !this.pin.startsWith('$2')) {
-        const salt = await bcrypt.genSalt(10);
-        this.pin = await bcrypt.hash(this.pin, salt);
-    }
-    next();
+    const salt = await bcrypt.genSalt(10);
+    this.pin = await bcrypt.hash(this.pin, salt);
 });
 
-// Method to compare PIN
-stockAdminSchema.methods.matchPin = async function(enteredPin) {
-    return await bcrypt.compare(enteredPin, this.pin);
+stockAdminSchema.methods.matchPin = function matchPin(entered) {
+    if (!this.pin) return false;
+    return bcrypt.compare(entered, this.pin);
+};
+
+stockAdminSchema.methods.isLocked = function isLocked() {
+    return Boolean(this.lockedUntil && this.lockedUntil > new Date());
 };
 
 export default mongoose.model("StockAdmin", stockAdminSchema);
-

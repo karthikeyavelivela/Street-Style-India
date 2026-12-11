@@ -1,29 +1,57 @@
-import React from 'react';
-import { ArrowRight } from 'lucide-react';
+import { useState } from "react";
+import { useToast } from "../../context/ToastContext";
 
-const Newsletter = () => {
+const Newsletter = ({ sectionData }) => {
+    const [email, setEmail] = useState("");
+    const toast = useToast();
+
+    const submit = (event) => {
+        event.preventDefault();
+        if (!/^\S+@\S+\.\S+$/.test(email)) {
+            toast.error("Enter a valid email address");
+            return;
+        }
+        try {
+            const list = JSON.parse(localStorage.getItem("ssi.newsletter") || "[]");
+            localStorage.setItem("ssi.newsletter", JSON.stringify([...new Set([...list, email])]));
+        } catch {
+            /* ignore */
+        }
+        setEmail("");
+        toast.success("You're on the list.");
+    };
+
     return (
-        <section className="py-20 bg-black text-white">
-            <div className="container mx-auto px-4 md:px-8 text-center max-w-3xl">
-                <h2 className="text-3xl md:text-5xl font-black mb-6 tracking-tight">JOIN THE CLUB</h2>
-                <p className="text-gray-400 mb-8 text-lg">
-                    Subscribe to our newsletter and get <span className="text-primary font-bold">10% off</span> your first order.
-                    Be the first to know about new drops.
-                </p>
+        <section className="section" aria-labelledby="newsletter-heading">
+            <div className="shell">
+                <div className="rounded-[var(--radius-card)] bg-secondary px-5 py-8 text-white sm:px-10 sm:py-12">
+                    <div className="max-w-xl">
+                        <h2 id="newsletter-heading" className="font-display text-xl sm:text-3xl">
+                            {sectionData?.title || "GET 10% OFF YOUR FIRST ORDER"}
+                        </h2>
+                        <p className="mt-2 text-sm text-white/75">
+                            {sectionData?.subtitle || "Drops, restocks and nothing else. Unsubscribe any time."}
+                        </p>
 
-                <form className="flex flex-col md:flex-row gap-4 max-w-lg mx-auto">
-                    <input
-                        type="email"
-                        placeholder="Enter your email"
-                        className="flex-1 bg-white/10 border border-white/20 rounded-full px-6 py-4 text-white placeholder-gray-500 focus:outline-none focus:border-primary transition-colors"
-                    />
-                    <button
-                        type="submit"
-                        className="bg-primary hover:bg-red-700 text-white font-bold px-8 py-4 rounded-full transition-colors flex items-center justify-center whitespace-nowrap"
-                    >
-                        Subscribe <ArrowRight className="ml-2" size={20} />
-                    </button>
-                </form>
+                        <form onSubmit={submit} className="mt-5 flex flex-col gap-2 sm:flex-row">
+                            <label className="sr-only" htmlFor="newsletter-email">
+                                Email address
+                            </label>
+                            <input
+                                id="newsletter-email"
+                                type="email"
+                                value={email}
+                                onChange={(e) => setEmail(e.target.value)}
+                                placeholder="you@example.com"
+                                autoComplete="email"
+                                className="field flex-1 border-transparent"
+                            />
+                            <button type="submit" className="btn-primary shrink-0 px-8">
+                                Get my code
+                            </button>
+                        </form>
+                    </div>
+                </div>
             </div>
         </section>
     );

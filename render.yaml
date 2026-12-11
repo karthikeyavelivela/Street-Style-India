@@ -1,0 +1,68 @@
+# Render blueprint for the Street Style India API.
+# Create it from the Render dashboard with "New > Blueprint" and point it at
+# this repository. Secrets are marked sync:false — Render asks for them once
+# and keeps them; they are never stored in git.
+services:
+  - type: web
+    name: street-style-india-api
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 22.14.0
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "true"
+
+      # Database — the Atlas SRV string, including the database name.
+      - key: MONGO_URI
+        sync: false
+
+      # Sessions. Generate each with:  openssl rand -base64 48
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_REFRESH_SECRET
+        sync: false
+      - key: ACCESS_TOKEN_TTL
+        value: 15m
+      - key: REFRESH_TOKEN_TTL_DAYS
+        value: "30"
+      - key: STOCK_ADMIN_TOKEN_TTL
+        value: 8h
+
+      # Every browser origin allowed to call the API, comma separated.
+      - key: CORS_ORIGINS
+        sync: false
+
+      # Cloudinary (signed uploads from the admin panels).
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: CLOUDINARY_FOLDER
+        value: street-style-india
+
+      # Razorpay. Leave unset to run the store on Cash on Delivery only.
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+
+      # Pricing rules, in rupees.
+      - key: FREE_SHIPPING_THRESHOLD
+        value: "999"
+      - key: SHIPPING_FEE
+        value: "79"
+      - key: COD_FEE
+        value: "0"

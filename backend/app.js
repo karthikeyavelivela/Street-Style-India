@@ -8,6 +8,7 @@ import sanitize from "./middleware/sanitize.js";
 import mongoose from "mongoose";
 
 import env from "./config/env.js";
+import { originAllowed } from "./config/origins.js";
 import { dbState } from "./config/db.js";
 import { apiLimiter } from "./middleware/rateLimit.js";
 import { errorHandler, notFound } from "./middleware/error.js";
@@ -38,17 +39,18 @@ const buildApp = () => {
     app.use(compression());
 
     /**
-     * CORS: only the origins listed in CORS_ORIGINS. Never "*".
+     * CORS: only the origins listed in CORS_ORIGINS, exact or with a "*" in one
+     * host label for Vercel preview deploys. Never a bare "*".
      * Same-origin calls (the Vercel rewrite in production, and server-to-server
      * calls like the Razorpay webhook) arrive with no Origin header at all.
      */
     app.use(
         cors({
             origin(origin, callback) {
-                if (!origin) return callback(null, true);
-                if (env.corsOrigins.includes(origin)) return callback(null, true);
-                if (!env.isProd && /^http:\/\/localhost:\d+$/.test(origin)) return callback(null, true);
-                return callback(new Error(`Origin not allowed by CORS: ${origin}`));
+                // Never throw here: a rejected origin simply gets no CORS
+                // headers, so the browser blocks it. Throwing turned a config
+                // mistake into a 500 that read like a server crash.
+                callback(null, originAllowed(origin));
             },
             credentials: true,
             methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
@@ -77,9 +79,7 @@ const buildApp = () => {
     app.use("/api", (req, res, next) => {
         if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return next();
         const origin = req.headers.origin;
-        if (!origin) return next();
-        if (env.corsOrigins.includes(origin)) return next();
-        if (!env.isProd && /^http:\/\/localhost:\d+$/.test(origin)) return next();
+        if (originAllowed(origin)) return next();
         return res.status(403).json({ message: "Request blocked: unrecognised origin" });
     });
 

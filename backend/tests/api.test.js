@@ -346,6 +346,18 @@ describe("Street Style India API", () => {
         assert.equal(response.status, 401);
     });
 
+    it("blocks a write from an origin that is not on the list", async (t) => {
+        if (skipReason) return t.skip(skipReason);
+
+        const response = await request(app)
+            .post("/api/auth/login")
+            .set("Origin", "https://not-our-site.example")
+            .send({ email: "someone@example.com", password: "whatever123" });
+
+        assert.equal(response.status, 403);
+        assert.match(response.body.message, /unrecognised origin/i);
+    });
+
     it("answers the health check", async (t) => {
         if (skipReason) return t.skip(skipReason);
 

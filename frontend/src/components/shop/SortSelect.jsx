@@ -13,7 +13,7 @@ const SortSelect = ({ value = "latest", onChange, className }) => (
         <select
             value={value}
             onChange={(e) => onChange(e.target.value)}
-            className="field h-11 min-h-11 w-full appearance-none bg-white pr-9 text-sm font-semibold"
+            className="field h-11 min-h-11 w-full appearance-none bg-surface pr-9 text-sm font-semibold"
             style={{
                 backgroundImage:
                     "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23666' stroke-width='2'><polyline points='6 9 12 15 18 9'/></svg>\")",

@@ -61,14 +61,14 @@ const ProductCard = ({ product, priority = false, className }) => {
                             </span>
                         )}
                         {TAG_LABEL[product.tag] && (
-                            <span className="rounded-full bg-ink px-2 py-0.5 text-[10px] font-bold uppercase text-white">
+                            <span className="rounded-full bg-ink px-2 py-0.5 text-[10px] font-bold uppercase text-surface">
                                 {TAG_LABEL[product.tag]}
                             </span>
                         )}
                     </div>
 
                     {soldOut && (
-                        <span className="absolute inset-x-0 bottom-0 bg-ink/85 py-1.5 text-center text-[11px] font-bold uppercase tracking-widest text-white">
+                        <span className="absolute inset-x-0 bottom-0 bg-ink/85 py-1.5 text-center text-[11px] font-bold uppercase tracking-widest text-surface">
                             Sold out
                         </span>
                     )}

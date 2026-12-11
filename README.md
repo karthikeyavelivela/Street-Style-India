@@ -149,15 +149,27 @@ Doing it by hand instead:
 
 ### After the first deploy
 
+The live database starts empty. Fill it from your own machine — the connection
+string never has to leave your computer:
+
 ```bash
-# from your machine, with MONGO_URI pointing at Atlas
 cd backend
-node seeder.js --admin-email=you@example.com --admin-password='SomethingStrong123'
-node seedStockAdmin.js --username=stockadmin --name="Stock Admin"
+cp .env.atlas.example .env.atlas     # git-ignored
+# put your Atlas MONGO_URI and the passwords from CREDENTIALS.local.md in it
+npm run seed:atlas                   # products, home sections, admin, demo shoppers, demo orders
+npm run seed:atlas:stock             # stock-panel account and the five departments
 ```
 
+`npm run seed:atlas` loads `.env.atlas` with Node's own `--env-file`, so nothing
+is typed on the command line and nothing lands in your shell history. Both
+seeders also accept flags (`--admin-password=…`) if you prefer them, and every
+`SEED_*` variable in the file maps to the flag of the same name.
+
+Leave out `--with-demo-orders` (edit the script) if you want a clean store with
+no example orders or reviews.
+
 Then open `/admin` with the admin email, and `/admin-main` with the username and
-the printed PIN.
+the PIN.
 
 ---
 

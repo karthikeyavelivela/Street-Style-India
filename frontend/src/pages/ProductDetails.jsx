@@ -340,7 +340,7 @@ const ProductDetails = () => {
             <SizeChart open={chartOpen} onClose={() => setChartOpen(false)} custom={product.sizeChart} />
 
             {/* Sticky add-to-cart bar, phones only */}
-            <div className="fixed inset-x-0 bottom-14 z-40 border-t border-line bg-white/97 px-3 py-2.5 backdrop-blur lg:hidden">
+            <div className="fixed inset-x-0 bottom-14 z-40 border-t border-line bg-surface/97 px-3 py-2.5 backdrop-blur lg:hidden">
                 <div className="flex items-center gap-2.5">
                     <button
                         type="button"

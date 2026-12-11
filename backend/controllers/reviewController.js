@@ -29,8 +29,13 @@ export const getReviews = asyncHandler(async (req, res) => {
         filter.status = "published";
     }
 
+    /* A shopper sees who wrote it and what they said, nothing that identifies
+       the account or the order behind it. */
+    const fields = req.user?.role === "admin" ? "" : "-userId -orderId -updatedAt -__v";
+
     const [reviews, total, breakdown] = await Promise.all([
         Review.find(filter)
+            .select(fields)
             .sort({ createdAt: -1 })
             .skip((page - 1) * limit)
             .limit(limit)

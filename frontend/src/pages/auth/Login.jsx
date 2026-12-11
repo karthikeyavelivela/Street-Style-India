@@ -48,7 +48,7 @@ const Login = () => {
             <div className="shell flex min-h-[70vh] items-center justify-center px-4 py-8 sm:px-6">
                 <div className="w-full max-w-sm">
                     <div className="text-center">
-                        <img src="/logo.png" alt="Street Style India" className="mx-auto h-12 w-auto" />
+                        <img src="/logo.png" alt="Street Style India" className="dark:invert mx-auto h-12 w-auto" />
                         <h1 className="mt-4 font-display text-2xl">WELCOME BACK</h1>
                         <p className="mt-1 text-sm text-muted">Sign in to track orders and save your favourites.</p>
                     </div>

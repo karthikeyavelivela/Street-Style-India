@@ -104,7 +104,7 @@ const Shop = () => {
             </div>
 
             {/* Sticky control bar — filters live in a bottom sheet on phones. */}
-            <div className="sticky top-[52px] z-30 mt-4 border-y border-line bg-white/95 backdrop-blur lg:top-[60px]">
+            <div className="sticky top-[52px] z-30 mt-4 border-y border-line bg-surface/95 backdrop-blur lg:top-[60px]">
                 <div className="shell flex items-center gap-2 px-4 py-2.5 sm:px-6 lg:px-8">
                     <button
                         type="button"

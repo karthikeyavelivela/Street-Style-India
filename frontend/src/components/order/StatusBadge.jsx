@@ -1,12 +1,14 @@
 import cn from "../../lib/cn";
 
+/* The dark: text shades keep every pill readable once the tinted backgrounds
+   flip to their dark equivalents. */
 const TONES = {
     Placed: "bg-surface-alt text-ink",
-    Packed: "bg-secondary-50 text-secondary",
-    Shipped: "bg-secondary-100 text-secondary",
+    Packed: "bg-secondary-50 text-secondary dark:text-secondary-300",
+    Shipped: "bg-secondary-100 text-secondary dark:text-secondary-300",
     Delivered: "bg-primary text-white",
-    Cancelled: "bg-primary-50 text-primary",
-    Returned: "bg-primary-50 text-primary",
+    Cancelled: "bg-primary-50 text-primary dark:text-primary-400",
+    Returned: "bg-primary-50 text-primary dark:text-primary-400",
 };
 
 /** One pill, one meaning — used in My Orders, order detail and both admin panels. */

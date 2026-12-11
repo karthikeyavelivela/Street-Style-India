@@ -61,7 +61,7 @@ const Footer = () => {
                 <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-5">
                     <div className="lg:col-span-2">
                         <Link to="/" className="flex items-center gap-2">
-                            <img src="/logo.png" alt="Street Style India" className="h-10 w-auto" width="40" height="40" />
+                            <img src="/logo.png" alt="Street Style India" className="dark:invert h-10 w-auto" width="40" height="40" />
                             <span className="font-display text-base leading-none">
                                 STREET STYLE
                                 <span className="block text-[10px] tracking-[0.3em] text-primary">INDIA</span>

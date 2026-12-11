@@ -503,7 +503,7 @@ const StockDialog = ({ product, onClose, onDone }) => {
 const Modal = ({ title, children, onClose }) => (
     <div className="fixed inset-0 z-[80] flex items-end justify-center sm:items-center" role="dialog" aria-modal="true">
         <button type="button" className="absolute inset-0 bg-black/45" onClick={onClose} aria-label="Close" />
-        <div className="relative max-h-[88dvh] w-full overflow-y-auto rounded-t-2xl bg-white p-4 sm:max-w-xl sm:rounded-2xl">
+        <div className="relative max-h-[88dvh] w-full overflow-y-auto rounded-t-2xl bg-surface p-4 sm:max-w-xl sm:rounded-2xl">
             <div className="mb-3 flex items-center justify-between gap-3">
                 <h2 className="text-sm font-bold uppercase tracking-wider">{title}</h2>
                 <button type="button" onClick={onClose} className="text-xs font-bold text-muted hover:text-ink">

@@ -1,7 +1,8 @@
 import { Link } from "react-router-dom";
-import { ChevronRight, LogOut, Package, Settings, Shield, User } from "lucide-react";
+import { ChevronRight, LogOut, Moon, Package, Settings, Shield, Sun, User } from "lucide-react";
 import Sheet from "../ui/Sheet";
 import { useAuth } from "../../context/AuthContext";
+import { useTheme } from "../../context/ThemeContext";
 
 const SHOP_LINKS = [
     { label: "New In", to: "/shop?sort=latest" },
@@ -24,6 +25,7 @@ const INFO_LINKS = [
 
 const MenuDrawer = ({ open, onClose }) => {
     const { user, isAuthenticated, isAdmin, logout } = useAuth();
+    const { isDark, toggle } = useTheme();
 
     const close = () => onClose?.();
 
@@ -98,6 +100,30 @@ const MenuDrawer = ({ open, onClose }) => {
                         </button>
                     </nav>
                 )}
+
+                <div className="p-2">
+                    <button
+                        type="button"
+                        onClick={toggle}
+                        className="flex min-h-11 w-full items-center justify-between rounded-lg px-2 text-sm font-medium text-ink hover:bg-surface-alt"
+                        aria-pressed={isDark}
+                    >
+                        <span className="flex items-center gap-2.5">
+                            {isDark ? <Sun size={17} aria-hidden="true" /> : <Moon size={17} aria-hidden="true" />}
+                            {isDark ? "Light theme" : "Dark theme"}
+                        </span>
+                        <span
+                            className={`relative h-6 w-11 rounded-full transition-colors ${isDark ? "bg-primary" : "bg-line"}`}
+                            aria-hidden="true"
+                        >
+                            <span
+                                className={`absolute top-0.5 h-5 w-5 rounded-full bg-surface shadow transition-all ${
+                                    isDark ? "left-[22px]" : "left-0.5"
+                                }`}
+                            />
+                        </span>
+                    </button>
+                </div>
 
                 <nav className="p-2 pb-6" aria-label="Information">
                     <p className="px-2 pb-1 pt-2 text-[11px] font-bold uppercase tracking-widest text-muted">Help</p>

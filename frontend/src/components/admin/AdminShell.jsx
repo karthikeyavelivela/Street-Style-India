@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { ExternalLink, LogOut, Menu, X } from "lucide-react";
 import cn from "../../lib/cn";
+import ThemeToggle from "../ui/ThemeToggle";
 
 /**
  * The frame both panels share: a fixed sidebar from lg up, and a top bar with a
@@ -37,7 +38,7 @@ const AdminShell = ({ title, subtitle, nav, user, onLogout, children }) => {
     return (
         <div className="min-h-dvh bg-surface-alt">
             {/* Mobile top bar */}
-            <header className="sticky top-0 z-40 flex items-center gap-2 border-b border-line bg-white px-3 py-2.5 lg:hidden">
+            <header className="sticky top-0 z-40 flex items-center gap-2 border-b border-line bg-surface px-3 py-2.5 lg:hidden">
                 <button
                     type="button"
                     onClick={() => setOpen(true)}
@@ -50,6 +51,7 @@ const AdminShell = ({ title, subtitle, nav, user, onLogout, children }) => {
                     <p className="truncate text-sm font-bold uppercase tracking-wider">{title}</p>
                     {subtitle && <p className="truncate text-[11px] text-muted">{subtitle}</p>}
                 </div>
+                <ThemeToggle />
                 <button
                     type="button"
                     onClick={onLogout}
@@ -69,9 +71,9 @@ const AdminShell = ({ title, subtitle, nav, user, onLogout, children }) => {
                         onClick={() => setOpen(false)}
                         aria-label="Close the menu"
                     />
-                    <div className="absolute inset-y-0 left-0 flex w-72 max-w-[85%] flex-col bg-white p-3">
+                    <div className="absolute inset-y-0 left-0 flex w-72 max-w-[85%] flex-col bg-surface p-3">
                         <div className="flex items-center justify-between px-1 pb-3">
-                            <img src="/logo.png" alt="Street Style India" className="h-9 w-auto" />
+                            <img src="/logo.png" alt="Street Style India" className="dark:invert h-9 w-auto" />
                             <button
                                 type="button"
                                 onClick={() => setOpen(false)}
@@ -103,9 +105,9 @@ const AdminShell = ({ title, subtitle, nav, user, onLogout, children }) => {
 
             <div className="lg:flex">
                 {/* Desktop sidebar */}
-                <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-line bg-white p-3 lg:flex">
+                <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-line bg-surface p-3 lg:flex">
                     <div className="px-1 pb-4">
-                        <img src="/logo.png" alt="Street Style India" className="h-10 w-auto" />
+                        <img src="/logo.png" alt="Street Style India" className="dark:invert h-10 w-auto" />
                         <p className="mt-2 text-xs font-bold uppercase tracking-wider">{title}</p>
                         {subtitle && <p className="text-[11px] text-muted">{subtitle}</p>}
                     </div>
@@ -124,6 +126,10 @@ const AdminShell = ({ title, subtitle, nav, user, onLogout, children }) => {
                         >
                             <ExternalLink size={17} /> View the store
                         </Link>
+                        <div className="flex items-center justify-between rounded-xl px-3 py-1 text-sm font-semibold text-ink/70">
+                            Theme
+                            <ThemeToggle />
+                        </div>
                         <button
                             type="button"
                             onClick={onLogout}

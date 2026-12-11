@@ -15,9 +15,13 @@ import StockAdmin from "./models/StockAdmin.js";
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(`--${name}`);
+/* A flag wins; otherwise the matching SEED_ variable, so a production seed can
+   keep the PIN in the env file instead of the command line. */
+const envName = (name) => `SEED_${name.replace(/-/g, "_").toUpperCase()}`;
 const value = (name, fallback) => {
     const hit = args.find((a) => a.startsWith(`--${name}=`));
-    return hit ? hit.split("=").slice(1).join("=") : fallback;
+    if (hit) return hit.split("=").slice(1).join("=");
+    return process.env[envName(name)] || fallback;
 };
 
 const randomPin = () => String(crypto.randomInt(100000, 1000000));

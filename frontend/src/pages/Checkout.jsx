@@ -205,7 +205,7 @@ const Checkout = () => {
                                     className={cn(
                                         "flex h-8 w-8 items-center justify-center rounded-full border-2",
                                         step === id
-                                            ? "border-ink bg-ink text-white"
+                                            ? "border-ink bg-ink text-surface"
                                             : step > id
                                               ? "border-primary bg-primary text-white"
                                               : "border-line"

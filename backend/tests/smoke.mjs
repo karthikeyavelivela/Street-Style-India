@@ -1,3 +1,10 @@
+/* The seeded admin. Override when your admin uses different details:
+   SMOKE_ADMIN_EMAIL=... SMOKE_ADMIN_PASSWORD=... node tests/smoke.mjs */
+const ADMIN_EMAIL = process.env.SMOKE_ADMIN_EMAIL || "admin@streetstyleindia.in";
+const ADMIN_PASSWORD = process.env.SMOKE_ADMIN_PASSWORD || "AdminPass123";
+const STOCK_USERNAME = process.env.SMOKE_STOCK_USERNAME || "stockadmin";
+const STOCK_PIN = process.env.SMOKE_STOCK_PIN || "481920";
+
 const BASE = "http://localhost:5000/api";
 const jars = {};
 const log = (...a) => console.log(...a);
@@ -123,7 +130,7 @@ try {
     earlyReview.status === 403 ? ok("review blocked before shipping: " + earlyReview.data.message) : fail("review gate", new Error("got " + earlyReview.status));
 
     /* ---------------- admin ---------------- */
-    await call("admin", "POST", "/auth/login", { email: "admin@streetstyleindia.in", password: "AdminPass123" });
+    await call("admin", "POST", "/auth/login", { email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
     ok("admin login");
 
     const dash = await call("admin", "GET", "/admin/dashboard");
@@ -188,9 +195,9 @@ try {
     ok(`users list (${users.total}, spend computed)`);
 
     /* ---------------- stock admin ---------------- */
-    const sa = await call("stock", "POST", "/admin-main/auth", { username: "stockadmin", pin: "481920" });
+    const sa = await call("stock", "POST", "/admin-main/auth", { username: STOCK_USERNAME, pin: STOCK_PIN });
     ok(`stock admin login (${sa.stockAdmin.name})`);
-    const wrongPin = await call("stock2", "POST", "/admin-main/auth", { username: "stockadmin", pin: "000000" }, true);
+    const wrongPin = await call("stock2", "POST", "/admin-main/auth", { username: STOCK_USERNAME, pin: "000000" }, true);
     // 429 is also a pass: it means the PIN brute-force limiter fired.
     [401, 429].includes(wrongPin.status) ? ok(`wrong PIN rejected (${wrongPin.status})`) : fail("pin", new Error("got " + wrongPin.status));
 

@@ -64,7 +64,7 @@ const Sheet = ({ open, onClose, side = "bottom", title, children, footer, classN
                         exit={variant.exit}
                         transition={{ type: "spring", damping: 32, stiffness: 320 }}
                         className={cn(
-                            "absolute flex flex-col bg-white shadow-2xl",
+                            "absolute flex flex-col bg-surface shadow-2xl",
                             variant.panel,
                             className
                         )}
@@ -84,7 +84,7 @@ const Sheet = ({ open, onClose, side = "bottom", title, children, footer, classN
                         )}
                         <div className="flex-1 overflow-y-auto overscroll-contain">{children}</div>
                         {footer && (
-                            <footer className="shrink-0 border-t border-line bg-white px-4 py-3 safe-bottom">
+                            <footer className="shrink-0 border-t border-line bg-surface px-4 py-3 safe-bottom">
                                 {footer}
                             </footer>
                         )}

@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* Dark mode is driven by a class on <html>, set by ThemeContext, so the user's
+   choice wins over the operating system setting. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* ---------------------------------------------------------------------------
    Brand tokens. The five brand colours are fixed; everything else is a tint
    or shade of them, so nothing new enters the palette.
@@ -47,6 +51,29 @@
 }
 
 @layer base {
+    /* ----------------------------- dark theme ------------------------------
+       Same five brand colours; only their tints and shades change places.
+       Surfaces take a trace of the brown secondary so black never looks flat.
+       Every utility built from these tokens (bg-surface, text-ink, border-line…)
+       flips with them, which is why the components need almost no dark: classes.
+       ---------------------------------------------------------------------- */
+    .dark {
+        --color-ink: #f4f1ef;
+        --color-muted: #a49c97;
+        --color-line: #2f2825;
+        --color-surface: #100e0d;
+        --color-surface-alt: #1a1614;
+
+        /* Tinted backgrounds have to invert too, or badges glow white. */
+        --color-primary-50: #1f0a10;
+        --color-primary-100: #2d0e16;
+        --color-primary-200: #5e0819;
+
+        --color-secondary-50: #1c1613;
+        --color-secondary-100: #251d18;
+        --color-secondary-800: #e4d9d2;
+    }
+
     * {
         -webkit-tap-highlight-color: transparent;
     }
@@ -103,12 +130,12 @@
                disabled:opacity-60 disabled:cursor-not-allowed;
     }
     .btn-primary { @apply bg-primary text-white hover:bg-primary-600 active:bg-primary-700; }
-    .btn-dark    { @apply bg-ink text-white hover:bg-secondary-800; }
-    .btn-outline { @apply border border-ink text-ink hover:bg-ink hover:text-white; }
+    .btn-dark    { @apply bg-ink text-surface hover:bg-secondary-800 hover:text-surface; }
+    .btn-outline { @apply border border-ink text-ink hover:bg-ink hover:text-surface; }
     .btn-ghost   { @apply text-ink hover:bg-surface-alt; }
 
     .field {
-        @apply w-full min-h-12 rounded-xl border border-line bg-white px-4 text-base
+        @apply w-full min-h-12 rounded-xl border border-line bg-surface px-4 text-base
                text-ink placeholder:text-muted/70
                focus:border-ink focus:outline-none focus:ring-2 focus:ring-primary/20;
     }
@@ -116,13 +143,13 @@
 
     .label { @apply block text-xs font-semibold uppercase tracking-wider text-muted mb-1.5; }
 
-    .card { @apply rounded-[var(--radius-card)] border border-line bg-white; }
+    .card { @apply rounded-[var(--radius-card)] border border-line bg-surface; }
 
     .chip {
         @apply inline-flex items-center gap-1.5 min-h-9 rounded-full border border-line
                px-3.5 text-sm font-medium transition-colors;
     }
-    .chip-active { @apply border-ink bg-ink text-white; }
+    .chip-active { @apply border-ink bg-ink text-surface; }
 
     .section { @apply px-4 py-10 sm:px-6 md:py-14 lg:px-8; }
     .shell { @apply mx-auto w-full max-w-7xl; }

@@ -5,6 +5,23 @@ import ApiError from "../utils/ApiError.js";
 import asyncHandler from "../utils/asyncHandler.js";
 import StockMovement from "../models/StockMovement.js";
 
+/**
+ * What a shopper is allowed to see.
+ *
+ * Stock counts per size stay, because the size buttons need them, but the
+ * running sales totals, the restock threshold, the published flag and the
+ * mongoose version key are shop business and are stripped for everyone who is
+ * not an admin.
+ */
+const SHOP_HIDDEN = ["onlineSales", "offlineSales", "lowStockThreshold", "totalStock", "isActive", "__v"];
+
+export const forViewer = (doc, user) => {
+    const plain = typeof doc?.toJSON === "function" ? doc.toJSON() : { ...doc };
+    if (user?.role === "admin") return plain;
+    SHOP_HIDDEN.forEach((field) => delete plain[field]);
+    return plain;
+};
+
 const SORT_MAP = {
     latest: { createdAt: -1 },
     oldest: { createdAt: 1 },
@@ -62,7 +79,7 @@ export const getProducts = asyncHandler(async (req, res) => {
     ]);
 
     res.json({
-        products,
+        products: products.map((p) => forViewer(p, req.user)),
         page,
         limit,
         total,
@@ -112,7 +129,7 @@ export const getProductById = asyncHandler(async (req, res) => {
     if (!product) throw ApiError.notFound("Product not found");
     if (!product.isActive && req.user?.role !== "admin") throw ApiError.notFound("Product not found");
 
-    res.json(product);
+    res.json(forViewer(product, req.user));
 });
 
 // @desc   "You may also like"
@@ -131,7 +148,7 @@ export const getRelatedProducts = asyncHandler(async (req, res) => {
         .sort({ trending: -1, ratingCount: -1, createdAt: -1 })
         .limit(8);
 
-    res.json(related);
+    res.json(related.map((p) => forViewer(p, req.user)));
 });
 
 /* ------------------------------- admin writes -------------------------------- */

@@ -258,7 +258,7 @@ const ProductForm = ({ product, categories = [], signatureUrl, onSubmit, onCance
                                     <input
                                         id={`v-hex-${vIndex}`}
                                         type="color"
-                                        className="h-11 w-16 rounded-lg border border-line bg-white p-1"
+                                        className="h-11 w-16 rounded-lg border border-line bg-surface p-1"
                                         value={variant.colorHex || "#000000"}
                                         onChange={(e) => setVariant(vIndex, { colorHex: e.target.value })}
                                     />

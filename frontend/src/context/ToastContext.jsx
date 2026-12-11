@@ -14,7 +14,7 @@ export const useToast = () => {
 const ICONS = { success: Check, error: AlertTriangle, info: Info };
 
 const STYLES = {
-    success: "bg-ink text-white",
+    success: "bg-ink text-surface",
     error: "bg-primary text-white",
     info: "bg-secondary text-white",
 };

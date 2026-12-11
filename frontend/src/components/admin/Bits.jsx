@@ -13,7 +13,7 @@ export const PanelHeader = ({ title, subtitle, children }) => (
 
 /** One number with a label, used across both dashboards. */
 export const StatCard = ({ label, value, hint, icon: Icon, tone = "default" }) => (
-    <div className="rounded-xl border border-line bg-white p-3.5">
+    <div className="rounded-xl border border-line bg-surface p-3.5">
         <div className="flex items-start justify-between gap-2">
             <p className="text-[11px] font-bold uppercase tracking-wider text-muted">{label}</p>
             {Icon && (
@@ -34,7 +34,7 @@ export const StatCard = ({ label, value, hint, icon: Icon, tone = "default" }) =
 
 /** A white card with an optional heading, for charts and tables. */
 export const Panel = ({ title, action, children, className }) => (
-    <section className={cn("rounded-xl border border-line bg-white p-3.5 sm:p-4", className)}>
+    <section className={cn("rounded-xl border border-line bg-surface p-3.5 sm:p-4", className)}>
         {(title || action) && (
             <div className="mb-3 flex items-center justify-between gap-2">
                 {title && <h2 className="text-xs font-bold uppercase tracking-wider">{title}</h2>}

@@ -5,6 +5,7 @@ import cn from "../../lib/cn";
 import { useCart } from "../../context/CartContext";
 import { useWishlist } from "../../context/WishlistContext";
 import { useAuth } from "../../context/AuthContext";
+import ThemeToggle from "../ui/ThemeToggle";
 
 const LINKS = [
     { label: "New In", to: "/shop?sort=latest" },
@@ -43,12 +44,12 @@ const Navbar = ({ onOpenMenu }) => {
     return (
         <header
             className={cn(
-                "sticky top-0 z-50 bg-white/95 backdrop-blur transition-shadow",
+                "sticky top-0 z-50 bg-surface/95 backdrop-blur transition-shadow",
                 elevated ? "shadow-[0_1px_0_0_var(--color-line),0_6px_18px_-12px_rgba(0,0,0,0.2)]" : "border-b border-line"
             )}
         >
             {/* Thin promo strip, doubles as the free-shipping nudge. */}
-            <p className="bg-ink px-4 py-1.5 text-center text-[11px] font-semibold uppercase tracking-[0.12em] text-white">
+            <p className="bg-ink px-4 py-1.5 text-center text-[11px] font-semibold uppercase tracking-[0.12em] text-surface">
                 Free shipping over ₹999 · 7-day easy returns
             </p>
 
@@ -63,7 +64,7 @@ const Navbar = ({ onOpenMenu }) => {
                 </button>
 
                 <Link to="/" className="flex shrink-0 items-center gap-2" aria-label="Street Style India home">
-                    <img src="/logo.png" alt="Street Style India" className="h-9 w-auto sm:h-10" width="40" height="40" />
+                    <img src="/logo.png" alt="Street Style India" className="dark:invert h-9 w-auto sm:h-10" width="40" height="40" />
                     <span className="hidden font-display text-[15px] leading-none tracking-tight sm:block">
                         STREET STYLE
                         <span className="block text-[10px] tracking-[0.3em] text-primary">INDIA</span>
@@ -108,6 +109,8 @@ const Navbar = ({ onOpenMenu }) => {
                     >
                         <Search size={20} />
                     </button>
+
+                    <ThemeToggle className="hidden h-11 w-11 sm:flex" />
 
                     <Link
                         to="/wishlist"

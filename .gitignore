@@ -13,3 +13,9 @@ npm-debug.log*
 .env.*
 !.env.example
 !*/.env.example
+!.env.*.example
+!*/.env.*.example
+
+# Local-only notes with sign-in details
+CREDENTIALS.local.md
+*.local.md

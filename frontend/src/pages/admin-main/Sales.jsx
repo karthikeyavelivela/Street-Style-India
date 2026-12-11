@@ -232,7 +232,7 @@ const NewSale = ({ onClose, onDone }) => {
             <button type="button" className="absolute inset-0 bg-black/45" onClick={onClose} aria-label="Close" />
             <form
                 onSubmit={submit}
-                className="relative max-h-[88dvh] w-full overflow-y-auto rounded-t-2xl bg-white p-4 sm:max-w-xl sm:rounded-2xl"
+                className="relative max-h-[88dvh] w-full overflow-y-auto rounded-t-2xl bg-surface p-4 sm:max-w-xl sm:rounded-2xl"
             >
                 <div className="mb-3 flex items-center justify-between">
                     <h2 className="text-sm font-bold uppercase tracking-wider">Record a counter sale</h2>

@@ -73,7 +73,7 @@ const MyOrders = () => {
                                                     width={120}
                                                     height={150}
                                                     sizes="56px"
-                                                    wrapperClassName="h-16 w-14 rounded-lg ring-2 ring-white"
+                                                    wrapperClassName="h-16 w-14 rounded-lg ring-2 ring-surface"
                                                 />
                                             ))}
                                         </div>

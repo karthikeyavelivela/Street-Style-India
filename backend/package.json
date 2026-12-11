@@ -14,7 +14,9 @@
     "seed:destroy": "node seeder.js --destroy",
     "seed:stock": "node seedStockAdmin.js",
     "test": "node --test --test-concurrency=1 tests/api.test.js",
-    "test:smoke": "node tests/smoke.mjs"
+    "test:smoke": "node tests/smoke.mjs",
+    "seed:atlas": "node --env-file=.env.atlas seeder.js --with-demo-orders",
+    "seed:atlas:stock": "node --env-file=.env.atlas seedStockAdmin.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

@@ -102,8 +102,8 @@ const StockLogin = ({ onDone }) => {
         <>
             <Seo title="Stock panel" noIndex />
             <div className="flex min-h-dvh items-center justify-center bg-surface-alt px-4">
-                <form onSubmit={submit} className="w-full max-w-sm rounded-2xl border border-line bg-white p-5" noValidate>
-                    <img src="/logo.png" alt="Street Style India" className="mx-auto h-11 w-auto" />
+                <form onSubmit={submit} className="w-full max-w-sm rounded-2xl border border-line bg-surface p-5" noValidate>
+                    <img src="/logo.png" alt="Street Style India" className="dark:invert mx-auto h-11 w-auto" />
                     <h1 className="mt-4 text-center font-display text-xl">STOCK PANEL</h1>
                     <p className="mt-1 text-center text-xs text-muted">Staff only. Sign in with your username and PIN.</p>
 

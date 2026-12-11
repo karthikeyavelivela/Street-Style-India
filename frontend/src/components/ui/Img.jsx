@@ -1,10 +1,16 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import cn from "../../lib/cn";
 import { imageSrcSet, imageUrl } from "../../lib/cloudinary";
 
 /**
  * Lazy, responsive image. Asks the CDN for the right size in a modern format
  * and fades in, so a slow connection never shows a half-painted photo.
+ *
+ * A picture that is already in the browser cache finishes loading before React
+ * can attach onLoad, and its load event never reaches us. We therefore also ask
+ * the element itself whether it is done, both when it mounts and after every
+ * src change — without that check a cached photo stays invisible behind the
+ * placeholder, which looks exactly like a broken image.
  */
 const Img = ({
     src,
@@ -19,6 +25,27 @@ const Img = ({
 }) => {
     const [loaded, setLoaded] = useState(false);
     const [failed, setFailed] = useState(false);
+    const nodeRef = useRef(null);
+
+    const settle = useCallback((node) => {
+        nodeRef.current = node;
+        if (node?.complete) {
+            if (node.naturalWidth > 0) setLoaded(true);
+            else setFailed(true);
+        }
+    }, []);
+
+    /* A new src starts again from the placeholder, unless it is cached too. */
+    useEffect(() => {
+        const node = nodeRef.current;
+        if (node?.complete && node.naturalWidth > 0) {
+            setLoaded(true);
+            setFailed(false);
+            return;
+        }
+        setLoaded(false);
+        setFailed(false);
+    }, [src]);
 
     if (!src || failed) {
         return (
@@ -38,6 +65,7 @@ const Img = ({
     return (
         <div className={cn("relative overflow-hidden bg-surface-alt", wrapperClassName)}>
             <img
+                ref={settle}
                 src={imageUrl(src, { width, height })}
                 srcSet={imageSrcSet(src, [320, 480, 640, 900, 1200], { height })}
                 sizes={sizes}

@@ -27,7 +27,7 @@ const BottomNav = () => {
 
     return (
         <nav
-            className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/97 backdrop-blur lg:hidden"
+            className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/97 backdrop-blur lg:hidden"
             aria-label="Quick navigation"
         >
             <ul className="mx-auto grid max-w-md grid-cols-5 safe-bottom">

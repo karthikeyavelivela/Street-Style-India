@@ -13,7 +13,7 @@
     "seed": "node seeder.js",
     "seed:destroy": "node seeder.js --destroy",
     "seed:stock": "node seedStockAdmin.js",
-    "test": "node --test --test-concurrency=1 tests/api.test.js",
+    "test": "node --test --test-concurrency=1 tests/origins.test.js tests/api.test.js",
     "test:smoke": "node tests/smoke.mjs",
     "seed:atlas": "node --env-file=.env.atlas seeder.js --with-demo-orders",
     "seed:atlas:stock": "node --env-file=.env.atlas seedStockAdmin.js"

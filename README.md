@@ -75,7 +75,7 @@ checklist for the parts a script cannot cover (Razorpay test mode, real phones).
 | `MONGO_URI` | yes | MongoDB connection string, including the database name. `MONGODB_URI` also works. |
 | `JWT_SECRET` | yes | At least 16 characters. `openssl rand -base64 48`. |
 | `JWT_REFRESH_SECRET` | recommended | Separate secret for refresh tokens. |
-| `CORS_ORIGINS` | yes in production | Comma-separated list of browser origins allowed to call the API, e.g. `https://streetstyleindia.vercel.app`. |
+| `CORS_ORIGINS` | yes in production | Comma-separated browser origins allowed to call the API, e.g. `https://streetstyleindia.vercel.app`. An entry may use `*` for one host label to cover preview deploys: `https://streetstyleindia-*.vercel.app`. Leave it unset and every browser request is refused. |
 | `NODE_ENV` | yes in production | `production` turns on secure cookies. |
 | `PORT` | no | Defaults to 5000. Render sets it for you. |
 | `TRUST_PROXY` | yes on Render | `true`, so rate limits see the real client IP. |
@@ -144,8 +144,10 @@ Doing it by hand instead:
   the browser sees the API on the same domain as the site. **If your API URL
   changes, change it in `vercel.json`.** Same-origin is what keeps the login
   cookie working on iPhone and Android — see `docs/SECURITY.md`.
-- Add `CORS_ORIGINS` on Render with your Vercel URLs, including previews if you
-  use them.
+- Add `CORS_ORIGINS` on Render with your Vercel URLs. Previews get a new host
+  per build, so cover them with a pattern rather than a list:
+  `https://your-site.vercel.app,https://your-site-*.vercel.app`. Without this
+  the API answers curl but refuses the browser, and every sign-in fails.
 
 ### After the first deploy
 

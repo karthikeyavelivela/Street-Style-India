@@ -1,4 +1,4 @@
-import { rateLimit } from "express-rate-limit";
+import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 import env from "../config/env.js";
 
 const skip = () => env.isTest;
@@ -19,7 +19,8 @@ export const apiLimiter = make({ windowMs: 60 * 1000, limit: 300 });
 export const authLimiter = make({
     windowMs: 15 * 60 * 1000,
     limit: 10,
-    keyGenerator: (req) => `${req.ip}:${String(req.body?.email || req.body?.username || "")}`,
+    // ipKeyGenerator normalises IPv6 so a /64 range cannot walk around the limit.
+    keyGenerator: (req) => `${ipKeyGenerator(req.ip)}:${String(req.body?.email || req.body?.username || "")}`,
     message: { message: "Too many attempts. Please try again in 15 minutes." },
 });
 

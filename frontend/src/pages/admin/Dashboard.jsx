@@ -1,194 +1,223 @@
-import React, { useEffect, useState } from 'react';
-import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
-import { Users, ShoppingBag, DollarSign, TrendingUp, Calendar } from 'lucide-react';
-import api from '../../utils/api';
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+    Bar,
+    BarChart,
+    CartesianGrid,
+    Cell,
+    Line,
+    LineChart,
+    Pie,
+    PieChart,
+    ResponsiveContainer,
+    Tooltip,
+    XAxis,
+    YAxis,
+} from "recharts";
+import { AlertTriangle, IndianRupee, Package, ShoppingCart, Users } from "lucide-react";
+import api, { errorMessage } from "../../lib/api";
+import { PanelHeader, Panel, StatCard, TableWrap, Td, Th, EmptyRow } from "../../components/admin/Bits";
+import StatusBadge from "../../components/order/StatusBadge";
+import { RowSkeleton } from "../../components/ui/Skeleton";
+import { dateLong, money } from "../../lib/format";
+import { useToast } from "../../context/ToastContext";
 
-const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8', '#82ca9d'];
-
-const StatCard = ({ title, value, change, icon: Icon, color }) => (
-    <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 flex items-center justify-between">
-        <div>
-            <p className="text-gray-500 text-sm font-medium mb-1">{title}</p>
-            <h3 className="text-2xl font-black">{value}</h3>
-            {change !== undefined && (
-                <p className="text-xs text-gray-400 mt-1">{change > 0 ? '+' : ''}{change}% from last period</p>
-            )}
-        </div>
-        <div className={`p-4 rounded-full ${color}`}>
-            <Icon size={24} className="text-white" />
-        </div>
-    </div>
-);
+const PIE_COLORS = ["#DC143C", "#5C4033", "#E8637F", "#8A6A55", "#F3A3B4", "#B08968"];
 
 const Dashboard = () => {
-    const [stats, setStats] = useState({
-        totalOrders: 0,
-        totalProducts: 0,
-        totalUsers: 0,
-        totalRevenue: 0,
-        weeklyOrders: 0,
-        monthlyOrders: 0,
-        weeklyRevenue: 0,
-        monthlyRevenue: 0,
-        revenueData: [],
-        categoryData: [],
-        recentOrders: []
-    });
-    const [loading, setLoading] = useState(true);
+    const toast = useToast();
+    const [stats, setStats] = useState(null);
 
     useEffect(() => {
-        const fetchStats = async () => {
-            try {
-                const { data } = await api.get('/admin/dashboard');
-                setStats(data);
-                setLoading(false);
-            } catch (error) {
-                console.error("Error fetching admin stats:", error);
-                setLoading(false);
-            }
-        };
-        fetchStats();
+        api.get("/admin/dashboard")
+            .then(({ data }) => setStats(data))
+            .catch((error) => toast.error(errorMessage(error, "Could not load the dashboard")));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    if (loading) return <div className="text-center py-8">Loading Dashboard...</div>;
+    if (!stats) return <RowSkeleton rows={4} />;
+
+    const statusRows = Object.entries(stats.ordersByStatus || {}).map(([name, value]) => ({ name, value }));
 
     return (
-        <div className="space-y-8">
-            {/* Stats Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                <StatCard title="Total Customers" value={stats.totalUsers} icon={Users} color="bg-blue-500" />
-                <StatCard title="Total Orders" value={stats.totalOrders} icon={ShoppingBag} color="bg-purple-500" />
-                <StatCard title="Total Revenue" value={`₹${stats.totalRevenue.toLocaleString()}`} icon={DollarSign} color="bg-green-500" />
-                <StatCard title="Total Products" value={stats.totalProducts} icon={TrendingUp} color="bg-red-500" />
+        <>
+            <PanelHeader title="DASHBOARD" subtitle="Live numbers from your store" />
+
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+                <StatCard label="Today" value={money(stats.todayRevenue)} hint={`${stats.todayOrders} orders`} icon={IndianRupee} tone="primary" />
+                <StatCard label="This week" value={money(stats.weeklyRevenue)} hint={`${stats.weeklyOrders} orders`} icon={IndianRupee} />
+                <StatCard label="This month" value={money(stats.monthlyRevenue)} hint={`${stats.monthlyOrders} orders`} icon={IndianRupee} />
+                <StatCard label="All time" value={money(stats.totalRevenue)} hint={`${stats.totalOrders} orders`} icon={ShoppingCart} />
+                <StatCard label="Products" value={stats.totalProducts} icon={Package} />
+                <StatCard label="Customers" value={stats.totalUsers} icon={Users} />
+                <StatCard label="Reviews" value={stats.totalReviews} hint={`${stats.pendingReviews} hidden`} />
+                <StatCard
+                    label="Low stock"
+                    value={stats.lowStockProducts?.length || 0}
+                    hint="at or below the alert level"
+                    icon={AlertTriangle}
+                    tone={stats.lowStockProducts?.length ? "primary" : "default"}
+                />
             </div>
 
-            {/* Weekly/Monthly Stats */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-                    <div className="flex items-center justify-between mb-2">
-                        <p className="text-gray-500 text-sm font-medium">Weekly Orders</p>
-                        <Calendar size={20} className="text-blue-500" />
+            <div className="mt-4 grid gap-3 lg:grid-cols-3">
+                <Panel title="Revenue, last 12 months" className="lg:col-span-2">
+                    <div className="h-64">
+                        <ResponsiveContainer width="100%" height="100%">
+                            <LineChart data={stats.revenueData}>
+                                <CartesianGrid strokeDasharray="3 3" stroke="#E5E5E5" vertical={false} />
+                                <XAxis dataKey="name" tick={{ fontSize: 11 }} stroke="#666666" />
+                                <YAxis tick={{ fontSize: 11 }} stroke="#666666" width={60} />
+                                <Tooltip formatter={(value, key) => (key === "revenue" ? money(value) : value)} />
+                                <Line type="monotone" dataKey="revenue" stroke="#DC143C" strokeWidth={2.5} dot={false} />
+                                <Line type="monotone" dataKey="orders" stroke="#5C4033" strokeWidth={1.5} dot={false} />
+                            </LineChart>
+                        </ResponsiveContainer>
                     </div>
-                    <h3 className="text-2xl font-black">{stats.weeklyOrders || 0}</h3>
-                    <p className="text-xs text-gray-400 mt-1">Last 7 days</p>
-                </div>
-                <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-                    <div className="flex items-center justify-between mb-2">
-                        <p className="text-gray-500 text-sm font-medium">Monthly Orders</p>
-                        <Calendar size={20} className="text-purple-500" />
+                </Panel>
+
+                <Panel title="Orders by status">
+                    <div className="h-64">
+                        <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={statusRows}>
+                                <CartesianGrid strokeDasharray="3 3" stroke="#E5E5E5" vertical={false} />
+                                <XAxis dataKey="name" tick={{ fontSize: 10 }} stroke="#666666" />
+                                <YAxis tick={{ fontSize: 11 }} stroke="#666666" width={30} allowDecimals={false} />
+                                <Tooltip />
+                                <Bar dataKey="value" fill="#DC143C" radius={[4, 4, 0, 0]} />
+                            </BarChart>
+                        </ResponsiveContainer>
                     </div>
-                    <h3 className="text-2xl font-black">{stats.monthlyOrders || 0}</h3>
-                    <p className="text-xs text-gray-400 mt-1">Last 30 days</p>
-                </div>
-                <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-                    <div className="flex items-center justify-between mb-2">
-                        <p className="text-gray-500 text-sm font-medium">Weekly Revenue</p>
-                        <DollarSign size={20} className="text-green-500" />
-                    </div>
-                    <h3 className="text-2xl font-black">₹{stats.weeklyRevenue?.toLocaleString() || 0}</h3>
-                    <p className="text-xs text-gray-400 mt-1">Last 7 days</p>
-                </div>
-                <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-                    <div className="flex items-center justify-between mb-2">
-                        <p className="text-gray-500 text-sm font-medium">Monthly Revenue</p>
-                        <DollarSign size={20} className="text-green-500" />
-                    </div>
-                    <h3 className="text-2xl font-black">₹{stats.monthlyRevenue?.toLocaleString() || 0}</h3>
-                    <p className="text-xs text-gray-400 mt-1">Last 30 days</p>
-                </div>
+                </Panel>
             </div>
 
-            {/* Charts Row 1 */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-                    <h3 className="font-bold mb-6">Revenue Analytics (Last 6 Months)</h3>
-                    <div className="h-80 w-full">
-                        {stats.revenueData && stats.revenueData.length > 0 ? (
-                            <ResponsiveContainer width="100%" height="100%">
-                                <LineChart data={stats.revenueData}>
-                                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                                    <XAxis dataKey="name" axisLine={false} tickLine={false} />
-                                    <YAxis axisLine={false} tickLine={false} />
-                                    <Tooltip />
-                                    <Line type="monotone" dataKey="revenue" stroke="#DC143C" strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 6 }} />
-                                </LineChart>
-                            </ResponsiveContainer>
-                        ) : (
-                            <div className="flex items-center justify-center h-full text-gray-400">
-                                No revenue data available
-                            </div>
-                        )}
-                    </div>
-                </div>
-
-                <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-                    <h3 className="font-bold mb-6">Category Distribution</h3>
-                    <div className="h-80 w-full">
-                        {stats.categoryData && stats.categoryData.length > 0 ? (
-                            <ResponsiveContainer width="100%" height="100%">
-                                <PieChart>
-                                    <Pie
-                                        data={stats.categoryData}
-                                        cx="50%"
-                                        cy="50%"
-                                        innerRadius={60}
-                                        outerRadius={80}
-                                        paddingAngle={5}
-                                        dataKey="value"
-                                    >
-                                        {stats.categoryData.map((entry, index) => (
-                                            <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                                        ))}
-                                    </Pie>
-                                    <Tooltip />
-                                    <Legend verticalAlign="bottom" height={36} />
-                                </PieChart>
-                            </ResponsiveContainer>
-                        ) : (
-                            <div className="flex items-center justify-center h-full text-gray-400">
-                                No category data available
-                            </div>
-                        )}
-                    </div>
-                </div>
-            </div>
-
-            {/* Recent Orders Tables */}
-            <div className="grid grid-cols-1 gap-8">
-                <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-                    <h3 className="font-bold mb-6">Recent Orders</h3>
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-left text-sm">
-                            <thead>
-                                <tr className="border-b border-gray-100 text-gray-500">
-                                    <th className="pb-3 px-2">Order ID</th>
-                                    <th className="pb-3 px-2">Total</th>
-                                    <th className="pb-3 px-2">Status</th>
+            <div className="mt-3 grid gap-3 lg:grid-cols-3">
+                <Panel title="Top products" className="lg:col-span-2">
+                    <TableWrap>
+                        <thead>
+                            <tr>
+                                <Th>Product</Th>
+                                <Th>Sold</Th>
+                                <Th>Revenue</Th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {(stats.topProducts || []).length === 0 && <EmptyRow colSpan={3} message="No sales yet." />}
+                            {(stats.topProducts || []).map((p) => (
+                                <tr key={p._id || p.name}>
+                                    <Td className="font-semibold">{p.name}</Td>
+                                    <Td className="tabular-nums">{p.unitsSold ?? 0}</Td>
+                                    <Td className="tabular-nums">{money(p.revenue)}</Td>
                                 </tr>
-                            </thead>
-                            <tbody className="divide-y divide-gray-50">
-                                {stats.recentOrders && stats.recentOrders.map((order, i) => (
-                                    <tr key={order._id} className="hover:bg-gray-50 transition-colors">
-                                        <td className="py-3 px-2 font-mono font-medium">#{order.orderNumber || order._id.substring(0, 8)}</td>
-                                        <td className="py-3 px-2 font-bold">₹{order.totalAmount}</td>
-                                        <td className="py-3 px-2">
-                                            <span className="px-2 py-1 rounded text-xs font-bold uppercase bg-gray-100">
-                                                {order.status}
-                                            </span>
-                                        </td>
-                                    </tr>
-                                ))}
-                                {(!stats.recentOrders || stats.recentOrders.length === 0) && (
-                                    <tr>
-                                        <td colSpan="3" className="py-4 text-center text-gray-500">No recent orders</td>
-                                    </tr>
-                                )}
-                            </tbody>
-                        </table>
+                            ))}
+                        </tbody>
+                    </TableWrap>
+                </Panel>
+
+                <Panel title="Products by category">
+                    <div className="h-56">
+                        <ResponsiveContainer width="100%" height="100%">
+                            <PieChart>
+                                <Pie
+                                    data={stats.categoryData}
+                                    dataKey="value"
+                                    nameKey="name"
+                                    innerRadius={38}
+                                    outerRadius={72}
+                                    paddingAngle={2}
+                                >
+                                    {(stats.categoryData || []).map((entry, index) => (
+                                        <Cell key={entry.name} fill={PIE_COLORS[index % PIE_COLORS.length]} />
+                                    ))}
+                                </Pie>
+                                <Tooltip />
+                            </PieChart>
+                        </ResponsiveContainer>
                     </div>
-                </div>
+                    <ul className="mt-2 space-y-1">
+                        {(stats.categoryData || []).slice(0, 6).map((entry, index) => (
+                            <li key={entry.name} className="flex items-center gap-2 text-xs">
+                                <span
+                                    className="h-2.5 w-2.5 rounded-full"
+                                    style={{ background: PIE_COLORS[index % PIE_COLORS.length] }}
+                                />
+                                <span className="flex-1 truncate">{entry.name}</span>
+                                <span className="tabular-nums text-muted">{entry.value}</span>
+                            </li>
+                        ))}
+                    </ul>
+                </Panel>
             </div>
-        </div>
+
+            <div className="mt-3 grid gap-3 lg:grid-cols-2">
+                <Panel
+                    title="Latest orders"
+                    action={
+                        <Link to="/admin/orders" className="text-xs font-bold text-primary">
+                            See all
+                        </Link>
+                    }
+                >
+                    <TableWrap>
+                        <thead>
+                            <tr>
+                                <Th>Order</Th>
+                                <Th>Customer</Th>
+                                <Th>Total</Th>
+                                <Th>Status</Th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {(stats.recentOrders || []).length === 0 && <EmptyRow colSpan={4} message="No orders yet." />}
+                            {(stats.recentOrders || []).map((order) => (
+                                <tr key={order._id}>
+                                    <Td>
+                                        <span className="font-semibold">#{order.orderNumber}</span>
+                                        <span className="block text-[11px] text-muted">{dateLong(order.createdAt)}</span>
+                                    </Td>
+                                    <Td className="text-xs">{order.userId?.name || "—"}</Td>
+                                    <Td className="tabular-nums">{money(order.totalAmount)}</Td>
+                                    <Td>
+                                        <StatusBadge status={order.status} />
+                                    </Td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </TableWrap>
+                </Panel>
+
+                <Panel
+                    title="Low stock"
+                    action={
+                        <Link to="/admin/products" className="text-xs font-bold text-primary">
+                            Manage
+                        </Link>
+                    }
+                >
+                    <TableWrap>
+                        <thead>
+                            <tr>
+                                <Th>Product</Th>
+                                <Th>Left</Th>
+                                <Th>Alert at</Th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {(stats.lowStockProducts || []).length === 0 && (
+                                <EmptyRow colSpan={3} message="Every product is above its alert level." />
+                            )}
+                            {(stats.lowStockProducts || []).map((p) => (
+                                <tr key={p._id}>
+                                    <Td className="font-semibold">{p.name}</Td>
+                                    <Td className="tabular-nums text-primary">{p.availableStock}</Td>
+                                    <Td className="tabular-nums text-muted">{p.lowStockThreshold}</Td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </TableWrap>
+                </Panel>
+            </div>
+        </>
     );
 };
 

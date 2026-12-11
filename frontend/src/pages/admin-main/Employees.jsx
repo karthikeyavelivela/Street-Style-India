@@ -1,193 +1,334 @@
-import React, { useState, useEffect } from 'react';
-import { Users, Plus } from 'lucide-react';
-import api from '../../utils/api';
+import { useCallback, useEffect, useState } from "react";
+import { Plus, Search, Trash2 } from "lucide-react";
+import api, { errorMessage, fieldErrors } from "../../lib/api";
+import { EmptyRow, Panel, PanelHeader, StatCard, TableWrap, Td, Th } from "../../components/admin/Bits";
+import { RowSkeleton } from "../../components/ui/Skeleton";
+import { dateLong, money } from "../../lib/format";
+import { useToast } from "../../context/ToastContext";
+import cn from "../../lib/cn";
+
+const BLANK = {
+    name: "",
+    email: "",
+    phone: "",
+    department: "",
+    role: "",
+    salary: "",
+    status: "active",
+    joinDate: new Date().toISOString().slice(0, 10),
+};
 
 const Employees = () => {
-    const [employees, setEmployees] = useState([]);
+    const toast = useToast();
+
+    const [rows, setRows] = useState([]);
     const [departments, setDepartments] = useState([]);
+    const [keyword, setKeyword] = useState("");
+    const [status, setStatus] = useState("");
     const [loading, setLoading] = useState(true);
-    const [showForm, setShowForm] = useState(false);
-    const [formData, setFormData] = useState({
-        name: '',
-        email: '',
-        phone: '',
-        department: '',
-        role: '',
-        salary: 0,
-        status: 'active'
-    });
+
+    const [form, setForm] = useState(BLANK);
+    const [open, setOpen] = useState(false);
+    const [errors, setErrors] = useState({});
+    const [saving, setSaving] = useState(false);
+
+    const load = useCallback(async () => {
+        setLoading(true);
+        try {
+            const { data } = await api.get("/admin-main/employees", {
+                params: { keyword: keyword || undefined, status: status || undefined },
+            });
+            setRows(data);
+        } catch (error) {
+            toast.error(errorMessage(error, "Could not load the employees"));
+        } finally {
+            setLoading(false);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [keyword, status]);
 
     useEffect(() => {
-        fetchEmployees();
-        fetchDepartments();
+        load();
+    }, [load]);
+
+    useEffect(() => {
+        api.get("/admin-main/departments")
+            .then(({ data }) => {
+                setDepartments(data);
+                setForm((f) => ({ ...f, department: f.department || data[0]?._id || "" }));
+            })
+            .catch(() => setDepartments([]));
     }, []);
 
-    const fetchEmployees = async () => {
+    const save = async (event) => {
+        event.preventDefault();
+        setSaving(true);
+        setErrors({});
         try {
-            const stockAdminInfo = JSON.parse(localStorage.getItem('stockAdminInfo') || '{}');
-            const token = stockAdminInfo.token;
-            
-            const { data } = await api.get('/admin-main/employees', {
-                headers: { Authorization: `Bearer ${token}` }
+            await api.post("/admin-main/employees", {
+                name: form.name.trim(),
+                email: form.email || undefined,
+                phone: form.phone || undefined,
+                department: form.department,
+                role: form.role.trim(),
+                salary: Number(form.salary),
+                status: form.status,
+                joinDate: form.joinDate || undefined,
             });
-            setEmployees(data);
-            setLoading(false);
+            setForm({ ...BLANK, department: departments[0]?._id || "" });
+            setOpen(false);
+            toast.success("Employee added");
+            await load();
         } catch (error) {
-            console.error('Error fetching employees:', error);
-            setLoading(false);
+            setErrors(fieldErrors(error));
+            toast.error(errorMessage(error, "Could not add that employee"));
+        } finally {
+            setSaving(false);
         }
     };
 
-    const fetchDepartments = async () => {
+    const setEmployeeStatus = async (employee, next) => {
         try {
-            const stockAdminInfo = JSON.parse(localStorage.getItem('stockAdminInfo') || '{}');
-            const token = stockAdminInfo.token;
-            
-            const { data } = await api.get('/admin-main/departments', {
-                headers: { Authorization: `Bearer ${token}` }
-            });
-            setDepartments(data);
+            const { data } = await api.put(`/admin-main/employees/${employee._id}`, { status: next });
+            setRows((r) => r.map((e) => (e._id === data._id ? data : e)));
+            toast.success(`Marked ${next}`);
         } catch (error) {
-            console.error('Error fetching departments:', error);
+            toast.error(errorMessage(error, "Could not update that employee"));
         }
     };
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
+    const remove = async (employee) => {
+        if (!window.confirm(`Remove ${employee.name}?`)) return;
         try {
-            const stockAdminInfo = JSON.parse(localStorage.getItem('stockAdminInfo') || '{}');
-            const token = stockAdminInfo.token;
-            
-            await api.post('/admin-main/employees', formData, {
-                headers: { Authorization: `Bearer ${token}` }
-            });
-            setShowForm(false);
-            setFormData({ name: '', email: '', phone: '', department: '', role: '', salary: 0, status: 'active' });
-            fetchEmployees();
+            await api.delete(`/admin-main/employees/${employee._id}`);
+            toast.success("Employee removed");
+            await load();
         } catch (error) {
-            console.error('Error creating employee:', error);
-            alert('Error creating employee');
+            toast.error(errorMessage(error, "Could not remove that employee"));
         }
     };
 
-    if (loading) return <div>Loading Employees...</div>;
+    const active = rows.filter((e) => e.status === "active");
+    const payroll = active.reduce((sum, e) => sum + (e.salary || 0), 0);
 
     return (
-        <div className="space-y-6">
-            <div className="flex justify-between items-center">
-                <h2 className="text-2xl font-black">Employees</h2>
-                <button
-                    onClick={() => setShowForm(true)}
-                    className="flex items-center gap-2 bg-black text-white px-4 py-2 rounded-lg font-bold hover:bg-gray-800"
-                >
-                    <Plus size={20} />
-                    Add Employee
+        <>
+            <PanelHeader title="EMPLOYEES" subtitle="Who works here and what they cost">
+                <button type="button" onClick={() => setOpen((v) => !v)} className="btn-primary text-xs">
+                    <Plus size={15} /> Add an employee
                 </button>
+            </PanelHeader>
+
+            <div className="grid grid-cols-3 gap-2.5">
+                <StatCard label="On the team" value={rows.length} />
+                <StatCard label="Active" value={active.length} />
+                <StatCard label="Monthly payroll" value={money(payroll)} tone="primary" />
             </div>
 
-            {showForm && (
-                <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-                    <h3 className="text-xl font-black mb-4">Add Employee</h3>
-                    <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-4">
-                        <input
-                            type="text"
-                            placeholder="Name"
-                            value={formData.name}
-                            onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                            className="px-4 py-2 border rounded"
-                            required
-                        />
-                        <input
-                            type="email"
-                            placeholder="Email"
-                            value={formData.email}
-                            onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                            className="px-4 py-2 border rounded"
-                        />
-                        <input
-                            type="tel"
-                            placeholder="Phone"
-                            value={formData.phone}
-                            onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                            className="px-4 py-2 border rounded"
-                        />
-                        <select
-                            value={formData.department}
-                            onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-                            className="px-4 py-2 border rounded"
-                            required
-                        >
-                            <option value="">Select Department</option>
-                            {departments.map(dept => (
-                                <option key={dept._id} value={dept._id}>{dept.name}</option>
-                            ))}
-                        </select>
-                        <input
-                            type="text"
-                            placeholder="Role"
-                            value={formData.role}
-                            onChange={(e) => setFormData({ ...formData, role: e.target.value })}
-                            className="px-4 py-2 border rounded"
-                            required
-                        />
-                        <input
-                            type="number"
-                            placeholder="Salary"
-                            value={formData.salary}
-                            onChange={(e) => setFormData({ ...formData, salary: parseInt(e.target.value) })}
-                            className="px-4 py-2 border rounded"
-                            required
-                        />
-                        <div className="col-span-2 flex gap-4">
-                            <button type="submit" className="bg-black text-white px-6 py-2 rounded font-bold">
-                                Create
-                            </button>
-                            <button type="button" onClick={() => setShowForm(false)} className="border px-6 py-2 rounded font-bold">
+            {open && (
+                <Panel className="mt-3" title="New employee">
+                    <form onSubmit={save} className="grid gap-2 sm:grid-cols-2">
+                        <div>
+                            <label className="label" htmlFor="emp-name">
+                                Name
+                            </label>
+                            <input
+                                id="emp-name"
+                                className="field"
+                                value={form.name}
+                                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                                required
+                            />
+                            {errors.name && <p className="mt-1 text-xs text-primary">{errors.name}</p>}
+                        </div>
+                        <div>
+                            <label className="label" htmlFor="emp-role">
+                                Job title
+                            </label>
+                            <input
+                                id="emp-role"
+                                className="field"
+                                value={form.role}
+                                onChange={(e) => setForm({ ...form, role: e.target.value })}
+                                required
+                            />
+                            {errors.role && <p className="mt-1 text-xs text-primary">{errors.role}</p>}
+                        </div>
+                        <div>
+                            <label className="label" htmlFor="emp-dept">
+                                Department
+                            </label>
+                            <select
+                                id="emp-dept"
+                                className="field"
+                                value={form.department}
+                                onChange={(e) => setForm({ ...form, department: e.target.value })}
+                                required
+                            >
+                                {departments.map((d) => (
+                                    <option key={d._id} value={d._id}>
+                                        {d.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        <div>
+                            <label className="label" htmlFor="emp-salary">
+                                Monthly salary (₹)
+                            </label>
+                            <input
+                                id="emp-salary"
+                                className="field"
+                                type="number"
+                                min="0"
+                                value={form.salary}
+                                onChange={(e) => setForm({ ...form, salary: e.target.value })}
+                                required
+                            />
+                        </div>
+                        <div>
+                            <label className="label" htmlFor="emp-phone">
+                                Phone (optional)
+                            </label>
+                            <input
+                                id="emp-phone"
+                                className="field"
+                                inputMode="numeric"
+                                maxLength={10}
+                                value={form.phone}
+                                onChange={(e) => setForm({ ...form, phone: e.target.value.replace(/\D/g, "") })}
+                            />
+                            {errors.phone && <p className="mt-1 text-xs text-primary">{errors.phone}</p>}
+                        </div>
+                        <div>
+                            <label className="label" htmlFor="emp-email">
+                                Email (optional)
+                            </label>
+                            <input
+                                id="emp-email"
+                                type="email"
+                                className="field"
+                                value={form.email}
+                                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                            />
+                        </div>
+                        <div>
+                            <label className="label" htmlFor="emp-join">
+                                Joined on
+                            </label>
+                            <input
+                                id="emp-join"
+                                type="date"
+                                className="field"
+                                value={form.joinDate}
+                                onChange={(e) => setForm({ ...form, joinDate: e.target.value })}
+                            />
+                        </div>
+                        <div className="flex gap-2 sm:col-span-2">
+                            <button type="button" onClick={() => setOpen(false)} className="btn-ghost text-xs">
                                 Cancel
+                            </button>
+                            <button type="submit" className="btn-primary ml-auto text-xs" disabled={saving}>
+                                {saving ? "Saving…" : "Add employee"}
                             </button>
                         </div>
                     </form>
-                </div>
+                </Panel>
             )}
 
-            <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-                <table className="w-full text-left">
-                    <thead className="bg-gray-50 border-b border-gray-100">
-                        <tr>
-                            <th className="px-6 py-4 text-sm font-bold text-gray-700">Name</th>
-                            <th className="px-6 py-4 text-sm font-bold text-gray-700">Department</th>
-                            <th className="px-6 py-4 text-sm font-bold text-gray-700">Role</th>
-                            <th className="px-6 py-4 text-sm font-bold text-gray-700">Salary</th>
-                            <th className="px-6 py-4 text-sm font-bold text-gray-700">Status</th>
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-50">
-                        {employees.map((emp) => (
-                            <tr key={emp._id} className="hover:bg-gray-50">
-                                <td className="px-6 py-4 font-bold">{emp.name}</td>
-                                <td className="px-6 py-4">{emp.department?.name || '-'}</td>
-                                <td className="px-6 py-4">{emp.role}</td>
-                                <td className="px-6 py-4">₹{emp.salary.toLocaleString()}</td>
-                                <td className="px-6 py-4">
-                                    <span className={`px-2 py-1 rounded text-xs font-bold ${
-                                        emp.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-700'
-                                    }`}>
-                                        {emp.status}
-                                    </span>
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </div>
-        </div>
+            <Panel className="mt-3">
+                <div className="flex flex-col gap-2 sm:flex-row">
+                    <div className="relative flex-1">
+                        <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+                        <input
+                            className="field pl-9"
+                            placeholder="Name, role, email or phone"
+                            value={keyword}
+                            onChange={(e) => setKeyword(e.target.value)}
+                        />
+                    </div>
+                    <select className="field sm:w-44" value={status} onChange={(e) => setStatus(e.target.value)}>
+                        <option value="">Everyone</option>
+                        <option value="active">Active</option>
+                        <option value="inactive">Inactive</option>
+                        <option value="terminated">Left</option>
+                    </select>
+                </div>
+
+                <div className="mt-3">
+                    {loading ? (
+                        <RowSkeleton rows={4} />
+                    ) : (
+                        <TableWrap>
+                            <thead>
+                                <tr>
+                                    <Th>Employee</Th>
+                                    <Th>Department</Th>
+                                    <Th>Joined</Th>
+                                    <Th>Salary</Th>
+                                    <Th>State</Th>
+                                    <Th className="text-right">Actions</Th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {rows.length === 0 && <EmptyRow colSpan={6} message="Nobody matched." />}
+                                {rows.map((employee) => (
+                                    <tr key={employee._id}>
+                                        <Td>
+                                            <p className="font-semibold">{employee.name}</p>
+                                            <p className="text-[11px] text-muted">{employee.role}</p>
+                                            {employee.phone && <p className="text-[11px] text-muted">{employee.phone}</p>}
+                                        </Td>
+                                        <Td className="text-xs">{employee.department?.name || "—"}</Td>
+                                        <Td className="text-xs text-muted">
+                                            {employee.joinDate ? dateLong(employee.joinDate) : "—"}
+                                        </Td>
+                                        <Td className="tabular-nums">{money(employee.salary)}</Td>
+                                        <Td>
+                                            <span
+                                                className={cn(
+                                                    "rounded-full px-2 py-0.5 text-[10px] font-bold uppercase",
+                                                    employee.status === "active"
+                                                        ? "bg-primary text-white"
+                                                        : "bg-surface-alt text-muted"
+                                                )}
+                                            >
+                                                {employee.status}
+                                            </span>
+                                        </Td>
+                                        <Td className="text-right">
+                                            <div className="inline-flex gap-1">
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setEmployeeStatus(
+                                                            employee,
+                                                            employee.status === "active" ? "inactive" : "active"
+                                                        )
+                                                    }
+                                                    className="btn-outline text-xs"
+                                                >
+                                                    {employee.status === "active" ? "Mark inactive" : "Mark active"}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => remove(employee)}
+                                                    className="flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-primary-50 hover:text-primary"
+                                                    aria-label={`Remove ${employee.name}`}
+                                                >
+                                                    <Trash2 size={15} />
+                                                </button>
+                                            </div>
+                                        </Td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </TableWrap>
+                    )}
+                </div>
+            </Panel>
+        </>
     );
 };
 
 export default Employees;
-
-
-
-
-
-

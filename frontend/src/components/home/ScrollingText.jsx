@@ -1,24 +1,15 @@
-import React from 'react';
+const ScrollingText = ({ sectionData }) => {
+    const text = sectionData?.content || "FREE SHIPPING OVER ₹999 • EASY 7-DAY RETURNS • MADE IN INDIA";
 
-const ScrollingText = () => {
     return (
-        <div className="bg-black py-4 overflow-hidden whitespace-nowrap border-t border-gray-800">
-            <div className="inline-flex animate-scroll">
-                {[...Array(10)].map((_, i) => (
-                    <span key={i} className="text-white font-black text-4xl md:text-6xl mx-8 uppercase tracking-widest opacity-50 hover:opacity-100 transition-opacity cursor-default" style={{ fontFamily: "'Oswald', sans-serif" }}>
-                        STREET STYLE INDIA
+        <div className="overflow-hidden border-y border-line bg-ink py-2.5" aria-hidden="true">
+            <div className="animate-marquee whitespace-nowrap will-change-transform">
+                {[0, 1].map((copy) => (
+                    <span key={copy} className="mx-6 text-[11px] font-bold uppercase tracking-[0.25em] text-white">
+                        {text}
                     </span>
                 ))}
             </div>
-            <style jsx>{`
-                @keyframes scroll {
-                    0% { transform: translateX(0); }
-                    100% { transform: translateX(-50%); }
-                }
-                .animate-scroll {
-                    animation: scroll 20s linear infinite;
-                }
-            `}</style>
         </div>
     );
 };

@@ -1,167 +1,206 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Filter, ChevronDown, Grid, List } from 'lucide-react';
-import ProductCard from '../components/product/ProductCard';
-import Filters from '../components/shop/Filters';
-import api from '../utils/api';
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { SlidersHorizontal, X } from "lucide-react";
+import api from "../lib/api";
+import Seo from "../components/ui/Seo";
+import ProductGrid from "../components/product/ProductGrid";
+import FilterPanel from "../components/shop/FilterPanel";
+import SortSelect from "../components/shop/SortSelect";
+import Sheet from "../components/ui/Sheet";
+import EmptyState from "../components/ui/EmptyState";
+import { PackageSearch } from "lucide-react";
+
+const FILTER_KEYS = ["keyword", "category", "colors", "sizes", "minPrice", "maxPrice", "inStock", "sort"];
 
 const Shop = () => {
-    const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
-    const [viewMode, setViewMode] = useState('grid');
+    const [searchParams, setSearchParams] = useSearchParams();
+    const [meta, setMeta] = useState(null);
     const [products, setProducts] = useState([]);
+    const [pageInfo, setPageInfo] = useState({ total: 0, pages: 1, page: 1, hasMore: false });
     const [loading, setLoading] = useState(true);
-    const [meta, setMeta] = useState({ categories: [], colors: [], sizes: [], minPrice: 0, maxPrice: 5000 });
+    const [loadingMore, setLoadingMore] = useState(false);
+    const [filtersOpen, setFiltersOpen] = useState(false);
 
-    const [searchQuery, setSearchQuery] = useState('');
-    const [filters, setFilters] = useState({
-        categories: [],
-        colors: [],
-        sizes: [],
-        price: 5000
-    });
+    const filters = useMemo(() => {
+        const result = {};
+        FILTER_KEYS.forEach((key) => {
+            const value = searchParams.get(key);
+            if (value) result[key] = value;
+        });
+        return result;
+    }, [searchParams]);
+
+    const activeCount = Object.keys(filters).filter((k) => !["sort", "keyword"].includes(k)).length;
 
     useEffect(() => {
-        const fetchMeta = async () => {
-            try {
-                const { data } = await api.get('/products/meta');
-                setMeta(data);
-                setFilters((prev) => ({ ...prev, price: data.maxPrice || prev.price }));
-            } catch (error) {
-                console.error("Error fetching filter meta:", error);
-            }
-        };
-        fetchMeta();
+        api.get("/products/meta")
+            .then(({ data }) => setMeta(data))
+            .catch(() => setMeta({ categories: [], colors: [], sizes: [], minPrice: 0, maxPrice: 5000 }));
     }, []);
 
-    const queryParams = useMemo(() => {
-        const params = {
-            keyword: searchQuery || undefined,
-            category: filters.categories.join(',') || undefined,
-            colors: filters.colors.join(',') || undefined,
-            sizes: filters.sizes.join(',') || undefined,
-            minPrice: meta.minPrice || undefined,
-            maxPrice: filters.price || undefined,
-        };
-        return params;
-    }, [filters, searchQuery, meta.minPrice]);
+    const fetchPage = useCallback(
+        async (page, append) => {
+            append ? setLoadingMore(true) : setLoading(true);
+            try {
+                const { data } = await api.get("/products", {
+                    params: { ...filters, page, limit: 12 },
+                });
+                setProducts((prev) => (append ? [...prev, ...(data.products || [])] : data.products || []));
+                setPageInfo({
+                    total: data.total,
+                    pages: data.pages,
+                    page: data.page,
+                    hasMore: data.hasMore,
+                });
+            } catch {
+                if (!append) setProducts([]);
+            } finally {
+                append ? setLoadingMore(false) : setLoading(false);
+            }
+        },
+        [filters]
+    );
 
     useEffect(() => {
-        const fetchProducts = async () => {
-            try {
-                setLoading(true);
-                const { data } = await api.get('/products', { params: queryParams });
-                setProducts(data);
-            } catch (error) {
-                console.error("Error fetching products:", error);
-            } finally {
-                setLoading(false);
-            }
-        };
-        const timer = setTimeout(fetchProducts, 250);
-        return () => clearTimeout(timer);
-    }, [queryParams]);
+        fetchPage(1, false);
+    }, [fetchPage]);
 
-    const handleFilterChange = (key, value) => {
-        setFilters((prev) => ({ ...prev, [key]: value }));
+    const updateFilters = (patch) => {
+        const next = new URLSearchParams(searchParams);
+        Object.entries(patch).forEach(([key, value]) => {
+            if (value === undefined || value === "" || value === null) next.delete(key);
+            else next.set(key, value);
+        });
+        setSearchParams(next, { replace: true });
     };
 
+    const clearAll = () => {
+        const next = new URLSearchParams();
+        const keyword = searchParams.get("keyword");
+        const sort = searchParams.get("sort");
+        if (keyword) next.set("keyword", keyword);
+        if (sort) next.set("sort", sort);
+        setSearchParams(next, { replace: true });
+    };
+
+    const heading = filters.keyword
+        ? `Results for “${filters.keyword}”`
+        : filters.category
+          ? filters.category.split(",").join(", ")
+          : "All products";
+
     return (
-        <div className="container mx-auto px-4 md:px-8 py-8">
-            {/* Breadcrumb */}
-            <div className="text-sm text-gray-500 mb-8">
-                <Link to="/" className="hover:text-black">Home</Link> / <span className="text-black font-bold">Shop</span>
+        <>
+            <Seo
+                title={heading}
+                description={`Shop ${heading.toLowerCase()} at Street Style India. Free shipping over ₹999.`}
+            />
+
+            <div className="shell px-4 pt-5 sm:px-6 lg:px-8">
+                <h1 className="font-display text-2xl sm:text-3xl">{heading}</h1>
+                <p className="mt-1 text-sm text-muted">
+                    {loading ? "Loading…" : `${pageInfo.total} product${pageInfo.total === 1 ? "" : "s"}`}
+                </p>
             </div>
 
-            <div className="flex flex-col md:flex-row gap-8">
-                {/* Filters Sidebar (Desktop) */}
-                <div className="hidden md:block w-72 flex-shrink-0 sticky top-24 h-[calc(100vh-6rem)] overflow-y-auto pr-4">
-                    <Filters
-                        meta={meta}
-                        selected={filters}
-                        onChange={handleFilterChange}
-                    />
-                </div>
+            {/* Sticky control bar — filters live in a bottom sheet on phones. */}
+            <div className="sticky top-[52px] z-30 mt-4 border-y border-line bg-white/95 backdrop-blur lg:top-[60px]">
+                <div className="shell flex items-center gap-2 px-4 py-2.5 sm:px-6 lg:px-8">
+                    <button
+                        type="button"
+                        onClick={() => setFiltersOpen(true)}
+                        className="chip lg:hidden"
+                        aria-label="Open filters"
+                    >
+                        <SlidersHorizontal size={15} />
+                        Filters
+                        {activeCount > 0 && (
+                            <span className="ml-0.5 rounded-full bg-primary px-1.5 text-[10px] font-bold text-white">
+                                {activeCount}
+                            </span>
+                        )}
+                    </button>
 
-                {/* Main Content */}
-                <div className="flex-1">
-                    {/* Header */}
-                    <div className="flex flex-col md:flex-row justify-between items-center mb-8 gap-4">
-                        <div className="flex items-center gap-4 w-full md:w-auto flex-1">
-                            <input
-                                type="text"
-                                placeholder="Search products..."
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                className="w-full md:max-w-xs border border-gray-300 rounded px-4 py-2 focus:outline-none focus:border-black"
-                            />
-                            <button
-                                className="md:hidden flex items-center gap-2 border border-gray-300 rounded px-4 py-2 font-bold"
-                                onClick={() => setMobileFiltersOpen(true)}
-                            >
-                                <Filter size={18} /> Filters
-                            </button>
-                            <p className="text-gray-500 whitespace-nowrap">Showing <span className="font-bold text-black">{products.length}</span> results</p>
-                        </div>
-
-                        <div className="flex items-center gap-4 w-full md:w-auto justify-between md:justify-end">
-                        <div className="flex items-center gap-2 border-r border-gray-300 pr-4">
-                            <span className="text-gray-500 text-sm">Sort by:</span>
-                            <div className="relative group">
-                                <button className="flex items-center gap-1 font-bold">
-                                    Newest <ChevronDown size={14} />
-                                </button>
-                            </div>
-                        </div>
-                            <div className="flex items-center gap-2 text-gray-400">
-                                <button onClick={() => setViewMode('grid')} className={viewMode === 'grid' ? "text-black" : "hover:text-black"}><Grid size={20} /></button>
-                                <button onClick={() => setViewMode('list')} className={viewMode === 'list' ? "text-black" : "hover:text-black"}><List size={20} /></button>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Product Grid */}
-                    {loading ? (
-                        <div className="py-20 text-center">Loading Products...</div>
-                    ) : products.length === 0 ? (
-                        <div className="py-20 text-center text-gray-500">No products match the selected filters.</div>
-                    ) : (
-                        <div className={`grid gap-6 ${viewMode === 'grid' ? 'grid-cols-2 md:grid-cols-3 lg:grid-cols-4' : 'grid-cols-1'}`}>
-                            {products.map((product) => (
-                                <ProductCard key={product._id} product={product} />
-                            ))}
-                        </div>
+                    {activeCount > 0 && (
+                        <button type="button" onClick={clearAll} className="chip gap-1 text-primary">
+                            <X size={13} /> Clear
+                        </button>
                     )}
 
-                    {/* Pagination */}
-                    <div className="mt-12 flex justify-center gap-2">
-                        <button className="w-10 h-10 flex items-center justify-center border border-black bg-black text-white font-bold rounded">1</button>
-                        <button className="w-10 h-10 flex items-center justify-center border border-gray-300 hover:border-black rounded transition-colors">2</button>
-                        <button className="w-10 h-10 flex items-center justify-center border border-gray-300 hover:border-black rounded transition-colors">3</button>
-                        <span className="w-10 h-10 flex items-center justify-center">...</span>
-                        <button className="w-10 h-10 flex items-center justify-center border border-gray-300 hover:border-black rounded transition-colors">&gt;</button>
-                    </div>
+                    <SortSelect
+                        value={filters.sort || "latest"}
+                        onChange={(sort) => updateFilters({ sort })}
+                        className="ml-auto w-[170px]"
+                    />
                 </div>
             </div>
 
-            {/* Mobile Filters Drawer - Simplified for now */}
-            {mobileFiltersOpen && (
-                <div className="fixed inset-0 z-50 bg-black bg-opacity-50 flex justify-start">
-                    <div className="bg-white w-3/4 h-full p-6 overflow-y-auto">
-                        <div className="flex justify-between items-center mb-6">
-                            <h2 className="text-xl font-bold">Filters</h2>
-                            <button onClick={() => setMobileFiltersOpen(false)} className="text-xl font-bold">×</button>
+            <div className="shell flex gap-8 px-4 py-6 sm:px-6 lg:px-8">
+                <aside className="hidden w-60 shrink-0 lg:block" aria-label="Filters">
+                    <div className="sticky top-32">
+                        <div className="flex items-center justify-between">
+                            <h2 className="text-xs font-bold uppercase tracking-widest">Filters</h2>
+                            {activeCount > 0 && (
+                                <button type="button" onClick={clearAll} className="text-xs font-semibold text-primary">
+                                    Clear all
+                                </button>
+                            )}
                         </div>
-                        <Filters
-                            isOpen={mobileFiltersOpen}
-                            onClose={() => setMobileFiltersOpen(false)}
-                            meta={meta}
-                            selected={filters}
-                            onChange={handleFilterChange}
-                        />
+                        <FilterPanel meta={meta} filters={filters} onChange={updateFilters} />
                     </div>
+                </aside>
+
+                <div className="min-w-0 flex-1">
+                    {!loading && products.length === 0 ? (
+                        <EmptyState
+                            icon={PackageSearch}
+                            title="Nothing matched that"
+                            message="Try removing a filter, or search for something else."
+                            actionLabel="Clear filters"
+                            onAction={clearAll}
+                        />
+                    ) : (
+                        <>
+                            <ProductGrid products={products} loading={loading} />
+
+                            {pageInfo.hasMore && (
+                                <div className="mt-10 flex justify-center">
+                                    <button
+                                        type="button"
+                                        onClick={() => fetchPage(pageInfo.page + 1, true)}
+                                        className="btn-outline px-8"
+                                        disabled={loadingMore}
+                                    >
+                                        {loadingMore ? "Loading…" : "Load more"}
+                                    </button>
+                                </div>
+                            )}
+                        </>
+                    )}
                 </div>
-            )}
-        </div>
+            </div>
+
+            <Sheet
+                open={filtersOpen}
+                onClose={() => setFiltersOpen(false)}
+                side="bottom"
+                title="Filters"
+                footer={
+                    <div className="flex gap-2">
+                        <button type="button" onClick={clearAll} className="btn-outline flex-1">
+                            Clear all
+                        </button>
+                        <button type="button" onClick={() => setFiltersOpen(false)} className="btn-primary flex-[2]">
+                            Show {pageInfo.total} products
+                        </button>
+                    </div>
+                }
+            >
+                <div className="px-4 pb-2">
+                    <FilterPanel meta={meta} filters={filters} onChange={updateFilters} />
+                </div>
+            </Sheet>
+        </>
     );
 };
 

@@ -1,33 +1,64 @@
-import React from 'react';
+import { Link } from "react-router-dom";
+import { IndianRupee, PackageCheck, Timer, Truck } from "lucide-react";
+import Seo from "../components/ui/Seo";
+import PageHeader from "../components/ui/PageHeader";
 
-const Shipping = () => {
-    return (
-        <div className="container mx-auto px-4 py-12 max-w-3xl">
-            <h1 className="text-4xl font-black mb-8 text-center">SHIPPING INFO</h1>
-            <div className="space-y-8">
-                <div className="border border-black p-6 rounded-xl">
-                    <h3 className="text-xl font-bold mb-4">Standard Delivery</h3>
-                    <p className="text-gray-600">5-7 Business Days</p>
-                    <p className="text-xl font-bold mt-2">Free</p>
-                </div>
+const CARDS = [
+    { icon: Timer, title: "Dispatch", body: "Orders leave the studio within 1–2 working days." },
+    { icon: Truck, title: "Delivery", body: "Metros 3–4 days, rest of India 5–7 days." },
+    { icon: IndianRupee, title: "Charges", body: "Free over ₹999. ₹79 below that. No COD fee." },
+    { icon: PackageCheck, title: "Tracking", body: "Live status in My Orders, from placed to delivered." },
+];
 
-                <div className="border border-gray-200 p-6 rounded-xl">
-                    <h3 className="text-xl font-bold mb-4">Express Delivery</h3>
-                    <p className="text-gray-600">2-3 Business Days</p>
-                    <p className="text-xl font-bold mt-2">₹199</p>
-                </div>
+const Shipping = () => (
+    <>
+        <Seo
+            title="Shipping"
+            description="Street Style India shipping: dispatch in 1–2 days, free delivery over ₹999, live order tracking."
+        />
 
-                <div className="mt-8 text-gray-600 leading-relaxed">
-                    <p className="mb-4">
-                        All orders are processed within 1-2 business days. Orders are not shipped or delivered on weekends or holidays.
-                    </p>
-                    <p>
-                        If we are experiencing a high volume of orders, shipments may be delayed by a few days. Please allow additional days in transit for delivery. If there will be a significant delay in shipment of your order, we will contact you via email or telephone.
-                    </p>
-                </div>
+        <PageHeader
+            eyebrow="Delivery"
+            title="SHIPPING"
+            intro="We ship across India with trusted couriers, and you can follow every order from your account."
+        />
+
+        <div className="shell px-4 py-10 sm:px-6 lg:px-8">
+            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {CARDS.map(({ icon: Icon, title, body }) => (
+                    <li key={title} className="card p-4">
+                        <Icon size={20} className="text-primary" />
+                        <h2 className="mt-2.5 text-sm font-bold uppercase tracking-wider">{title}</h2>
+                        <p className="mt-1.5 text-sm leading-relaxed text-muted">{body}</p>
+                    </li>
+                ))}
+            </ul>
+
+            <div className="mt-10 max-w-2xl space-y-4 text-sm leading-relaxed text-ink/80">
+                <h2 className="font-display text-xl">THE DETAIL</h2>
+                <p>
+                    We dispatch Monday to Saturday. Orders placed after 4pm are picked up the next working day. Sundays and
+                    public holidays are not counted as working days.
+                </p>
+                <p>
+                    Once your parcel is handed to the courier, your order moves to <strong>Shipped</strong> and you will see
+                    the date on your order page. If a delivery attempt fails, the courier retries twice before returning the
+                    parcel to us.
+                </p>
+                <p>
+                    We do not ship outside India yet. If your pincode is not serviceable for Cash on Delivery, pay online
+                    and it will still reach you.
+                </p>
+                <p>
+                    Something late or damaged?{" "}
+                    <Link to="/contact" className="font-bold text-primary hover:underline">
+                        Tell us
+                    </Link>{" "}
+                    with your order number and we will chase it.
+                </p>
             </div>
         </div>
-    );
-};
+    </>
+);
 
 export default Shipping;

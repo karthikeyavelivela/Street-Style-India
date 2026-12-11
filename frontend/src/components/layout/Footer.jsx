@@ -1,80 +1,155 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
-import { Instagram, Facebook, Twitter, MapPin, Mail, Phone } from 'lucide-react';
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { AtSign, Mail, MapPin, Phone } from "lucide-react";
+import { useToast } from "../../context/ToastContext";
+
+const COLUMNS = [
+    {
+        title: "Shop",
+        links: [
+            { label: "New In", to: "/shop?sort=latest" },
+            { label: "T-Shirts", to: "/shop?category=T-Shirts" },
+            { label: "Hoodies", to: "/shop?category=Hoodies" },
+            { label: "Oversized", to: "/shop?category=Oversized" },
+        ],
+    },
+    {
+        title: "Help",
+        links: [
+            { label: "Shipping", to: "/shipping" },
+            { label: "Returns", to: "/returns" },
+            { label: "FAQ", to: "/faq" },
+            { label: "Contact", to: "/contact" },
+        ],
+    },
+    {
+        title: "Company",
+        links: [
+            { label: "About us", to: "/about" },
+            { label: "Blog", to: "/blog" },
+            { label: "Track order", to: "/orders" },
+        ],
+    },
+];
 
 const Footer = () => {
+    const [email, setEmail] = useState("");
+    const toast = useToast();
+    const supportEmail = import.meta.env.VITE_SUPPORT_EMAIL || "support@streetstyleindia.in";
+    const supportPhone = import.meta.env.VITE_SUPPORT_PHONE || "+91 90000 00000";
+
+    const subscribe = (event) => {
+        event.preventDefault();
+        if (!/^\S+@\S+\.\S+$/.test(email)) {
+            toast.error("Enter a valid email address");
+            return;
+        }
+        // Stored locally until a mailing provider is connected.
+        try {
+            const list = JSON.parse(localStorage.getItem("ssi.newsletter") || "[]");
+            localStorage.setItem("ssi.newsletter", JSON.stringify([...new Set([...list, email])]));
+        } catch {
+            /* ignore */
+        }
+        setEmail("");
+        toast.success("You're on the list. Watch your inbox for the next drop.");
+    };
+
     return (
-        <footer className="bg-black text-white pt-16 pb-24 md:pb-8">
-            <div className="container mx-auto px-4 md:px-8">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 mb-12">
-                    {/* Brand */}
+        <footer className="mt-14 border-t border-line bg-surface-alt pb-20 lg:pb-0">
+            <div className="shell px-4 py-10 sm:px-6 lg:px-8">
+                <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-5">
                     <div className="lg:col-span-2">
-                        <h2 className="text-3xl font-black tracking-tighter text-white mb-4">SSI</h2>
-                        <p className="text-gray-400 text-sm mb-6 max-w-sm">
-                            Street Style India — Where Street Meets Style.
-                            Premium quality streetwear curated by Karthik & Harsha.
+                        <Link to="/" className="flex items-center gap-2">
+                            <img src="/logo.png" alt="Street Style India" className="h-10 w-auto" width="40" height="40" />
+                            <span className="font-display text-base leading-none">
+                                STREET STYLE
+                                <span className="block text-[10px] tracking-[0.3em] text-primary">INDIA</span>
+                            </span>
+                        </Link>
+                        <p className="mt-4 max-w-sm text-sm leading-relaxed text-muted">
+                            Heavyweight streetwear cut for the Indian street. Designed and made in India,
+                            shipped from Hyderabad.
                         </p>
-                        <div className="flex space-x-4">
-                            <a href="#" className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center hover:bg-primary transition-colors">
-                                <Instagram size={18} />
-                            </a>
-                            <a href="#" className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center hover:bg-primary transition-colors">
-                                <Facebook size={18} />
-                            </a>
-                            <a href="#" className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center hover:bg-primary transition-colors">
-                                <Twitter size={18} />
-                            </a>
-                        </div>
+
+                        <form onSubmit={subscribe} className="mt-5 max-w-sm">
+                            <label htmlFor="newsletter" className="label">
+                                Get 10% off your first order
+                            </label>
+                            <div className="flex gap-2">
+                                <input
+                                    id="newsletter"
+                                    type="email"
+                                    value={email}
+                                    onChange={(e) => setEmail(e.target.value)}
+                                    placeholder="you@example.com"
+                                    className="field"
+                                    autoComplete="email"
+                                />
+                                <button type="submit" className="btn-dark shrink-0">
+                                    Join
+                                </button>
+                            </div>
+                        </form>
                     </div>
 
-                    {/* Quick Links */}
-                    <div>
-                        <h3 className="text-lg font-bold mb-6">Explore</h3>
-                        <ul className="space-y-3 text-sm text-gray-400">
-                            <li><Link to="/about" className="hover:text-white transition-colors">About Us</Link></li>
-                            <li><Link to="/shop" className="hover:text-white transition-colors">New Arrivals</Link></li>
-                            <li><Link to="/shop" className="hover:text-white transition-colors">Best Sellers</Link></li>
-                            <li><Link to="/blog" className="hover:text-white transition-colors">Fashion Blog</Link></li>
-                        </ul>
-                    </div>
+                    {COLUMNS.map((column) => (
+                        <nav key={column.title} aria-label={column.title}>
+                            <h2 className="text-xs font-bold uppercase tracking-widest">{column.title}</h2>
+                            <ul className="mt-3 space-y-1">
+                                {column.links.map((link) => (
+                                    <li key={link.label}>
+                                        <Link
+                                            to={link.to}
+                                            className="flex min-h-9 items-center text-sm text-muted transition-colors hover:text-primary"
+                                        >
+                                            {link.label}
+                                        </Link>
+                                    </li>
+                                ))}
+                            </ul>
+                        </nav>
+                    ))}
 
-                    {/* Customer Service */}
                     <div>
-                        <h3 className="text-lg font-bold mb-6">Support</h3>
-                        <ul className="space-y-3 text-sm text-gray-400">
-                            <li><Link to="/contact" className="hover:text-white transition-colors">Contact Us</Link></li>
-                            <li><Link to="/shipping" className="hover:text-white transition-colors">Shipping Policy</Link></li>
-                            <li><Link to="/returns" className="hover:text-white transition-colors">Returns & Exchanges</Link></li>
-                            <li><Link to="/faq" className="hover:text-white transition-colors">FAQs</Link></li>
-                        </ul>
-                    </div>
-
-                    {/* Contact */}
-                    <div>
-                        <h3 className="text-lg font-bold mb-6">Get in Touch</h3>
-                        <ul className="space-y-4 text-sm text-gray-400">
-                            <li className="flex items-start">
-                                <MapPin size={18} className="mr-3 mt-1 flex-shrink-0" />
-                                <span>Indiranagar, Bangalore,<br />Karnataka, India 560038</span>
+                        <h2 className="text-xs font-bold uppercase tracking-widest">Reach us</h2>
+                        <ul className="mt-3 space-y-2 text-sm text-muted">
+                            <li className="flex items-start gap-2">
+                                <Mail size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+                                <a href={`mailto:${supportEmail}`} className="hover:text-primary">
+                                    {supportEmail}
+                                </a>
                             </li>
-                            <li className="flex items-center">
-                                <Mail size={18} className="mr-3 flex-shrink-0" />
-                                <span>support@streetstyleindia.com</span>
+                            <li className="flex items-start gap-2">
+                                <Phone size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+                                <a href={`tel:${supportPhone.replace(/\s/g, "")}`} className="hover:text-primary">
+                                    {supportPhone}
+                                </a>
                             </li>
-                            <li className="flex items-center">
-                                <Phone size={18} className="mr-3 flex-shrink-0" />
-                                <span>+91 98765 43210</span>
+                            <li className="flex items-start gap-2">
+                                <MapPin size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+                                Hyderabad, Telangana
+                            </li>
+                            <li className="flex items-start gap-2">
+                                <AtSign size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+                                <a
+                                    href="https://instagram.com"
+                                    target="_blank"
+                                    rel="noreferrer noopener"
+                                    className="hover:text-primary"
+                                >
+                                    @streetstyleindia
+                                </a>
                             </li>
                         </ul>
                     </div>
                 </div>
+            </div>
 
-                <div className="border-t border-gray-800 pt-8 flex flex-col md:flex-row justify-between items-center text-xs text-gray-500">
-                    <p>© 2025 Street Style India. All rights reserved.</p>
-                    <div className="mt-4 md:mt-0">
-                        <span className="mr-2">Trusted Payments:</span>
-                        Visa • Mastercard • UPI • Razorpay
-                    </div>
+            <div className="border-t border-line">
+                <div className="shell flex flex-col gap-2 px-4 py-4 text-xs text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+                    <p>© {new Date().getFullYear()} Street Style India. All rights reserved.</p>
+                    <p>Payments by Razorpay · Cash on Delivery available</p>
                 </div>
             </div>
         </footer>

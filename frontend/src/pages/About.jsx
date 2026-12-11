@@ -1,54 +1,76 @@
-import React from 'react';
+import { Link } from "react-router-dom";
+import { Factory, Heart, Recycle, Sparkles } from "lucide-react";
+import Seo from "../components/ui/Seo";
+import PageHeader from "../components/ui/PageHeader";
 
-const About = () => {
-    return (
-        <div className="container mx-auto px-4 py-12">
-            <div className="max-w-4xl mx-auto text-center">
-                <h1 className="text-4xl md:text-5xl font-black mb-6">ABOUT US</h1>
-                <p className="text-xl text-gray-500 mb-12">Redefining Street Style since 2026.</p>
+const VALUES = [
+    {
+        icon: Sparkles,
+        title: "Street first",
+        body: "Every drop starts on the street, not in a boardroom. We design what people are already wearing, then make it better.",
+    },
+    {
+        icon: Factory,
+        title: "Made in India",
+        body: "Cut and stitched with small units we know by name, in fabric we can stand behind.",
+    },
+    {
+        icon: Recycle,
+        title: "Small batches",
+        body: "We print in short runs. Less waste, fewer leftovers, and pieces that do not turn up on everyone.",
+    },
+    {
+        icon: Heart,
+        title: "Fair returns",
+        body: "Seven days to change your mind, no questions and no restocking fees.",
+    },
+];
 
-                {/* Video Section */}
-                <div className="w-full aspect-video bg-black rounded-2xl overflow-hidden mb-12 relative shadow-2xl">
-                    <video
-                        className="w-full h-full object-cover opacity-80"
-                        autoPlay
-                        muted
-                        loop
-                        playsInline
-                        poster="https://images.unsplash.com/photo-1523398002811-999ca8dec234?auto=format&fit=crop&q=80&w=1600"
-                    >
-                        <source src="https://assets.mixkit.co/videos/preview/mixkit-urban-fashion-model-posing-in-neon-light-39871-large.mp4" type="video/mp4" />
-                        Your browser does not support the video tag.
-                    </video>
-                    <div className="absolute inset-0 flex items-center justify-center">
-                        <h2 className="text-white text-3xl font-bold tracking-widest uppercase bg-black/50 px-6 py-2">The Revoultion</h2>
-                    </div>
+const About = () => (
+    <>
+        <Seo
+            title="About us"
+            description="Street Style India designs small-batch streetwear in India — oversized fits, heavy cotton and prints made to last."
+        />
+
+        <PageHeader
+            eyebrow="Our story"
+            title="STREETWEAR, BUILT IN INDIA"
+            intro="Street Style India started in 2023 with one oversized tee and a printer in a Hyderabad garage. Today we drop small runs of streetwear made in India, for people who dress for themselves."
+        />
+
+        <div className="shell px-4 py-10 sm:px-6 lg:px-8">
+            <div className="grid gap-8 lg:grid-cols-2">
+                <div className="space-y-4 text-sm leading-relaxed text-ink/80 sm:text-base">
+                    <p>
+                        We were tired of paying import prices for fabric that fell apart after four washes. So we made our
+                        own: 240 GSM cotton, boxy cuts, prints that survive the laundry.
+                    </p>
+                    <p>
+                        Nothing here is mass produced. A drop is usually 60 to 200 pieces, and when it sells out it is
+                        normally gone. That keeps our quality tight and our racks honest.
+                    </p>
+                    <p>
+                        We sell online across India, and run a studio in Hyderabad where you can try things on, swap a size
+                        or just say hello.
+                    </p>
+                    <Link to="/shop" className="btn-primary mt-2 inline-flex">
+                        Shop the current drop
+                    </Link>
                 </div>
 
-                <div className="grid md:grid-cols-2 gap-12 items-center text-left">
-                    <div>
-                        <img
-                            src="https://images.unsplash.com/photo-1529139574466-a302d2d3f524?auto=format&fit=crop&q=80&w=800"
-                            alt="Our Studio"
-                            className="rounded-xl shadow-lg w-full h-auto transform hover:scale-105 transition-transform duration-500"
-                        />
-                    </div>
-                    <div className="space-y-6">
-                        <h3 className="text-2xl font-bold">Our Story</h3>
-                        <p className="text-gray-600 leading-relaxed">
-                            Street Style India (SSI) started exactly in <strong>2026</strong> with a singular mission: to bring the raw, authentic energy of the streets to your wardrobe. We believe that fashion is not just about what you wear, but how you express your identity.
-                        </p>
-                        <p className="text-gray-600 leading-relaxed">
-                            Born from the vibrant culture of urban India, we fuse modern aesthetics with comfort. Our designs are bold, our quality is premium, and our vibe is unmatched.
-                        </p>
-                        <div className="pt-4">
-                            <h4 className="font-bold border-l-4 border-black pl-4">"Style that speaks before you do."</h4>
-                        </div>
-                    </div>
-                </div>
+                <ul className="grid gap-3 sm:grid-cols-2">
+                    {VALUES.map(({ icon: Icon, title, body }) => (
+                        <li key={title} className="card p-4">
+                            <Icon size={20} className="text-primary" />
+                            <h2 className="mt-2.5 text-sm font-bold uppercase tracking-wider">{title}</h2>
+                            <p className="mt-1.5 text-sm leading-relaxed text-muted">{body}</p>
+                        </li>
+                    ))}
+                </ul>
             </div>
         </div>
-    );
-};
+    </>
+);
 
 export default About;

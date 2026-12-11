@@ -1,222 +1,169 @@
-import React, { useState, useEffect } from 'react';
-import { Link, NavLink } from 'react-router-dom';
-import { Search, ShoppingBag, User, Menu, X } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
-import api from '../../utils/api';
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { Heart, Menu, Search, ShoppingBag, User } from "lucide-react";
+import cn from "../../lib/cn";
+import { useCart } from "../../context/CartContext";
+import { useWishlist } from "../../context/WishlistContext";
+import { useAuth } from "../../context/AuthContext";
 
-const Navbar = () => {
-    const { user } = useAuth();
-    const [scrolled, setScrolled] = useState(false);
+const LINKS = [
+    { label: "New In", to: "/shop?sort=latest" },
+    { label: "T-Shirts", to: "/shop?category=T-Shirts" },
+    { label: "Hoodies", to: "/shop?category=Hoodies" },
+    { label: "Oversized", to: "/shop?category=Oversized" },
+    { label: "Bottoms", to: "/shop?category=Bottoms" },
+    { label: "Sale", to: "/shop?sort=price-asc" },
+];
+
+const Navbar = ({ onOpenMenu }) => {
+    const { count, openDrawer } = useCart();
+    const { count: wishlistCount } = useWishlist();
+    const { isAuthenticated } = useAuth();
+    const navigate = useNavigate();
+
     const [searchOpen, setSearchOpen] = useState(false);
-    const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-    const [cartCount, setCartCount] = useState(0);
+    const [term, setTerm] = useState("");
+    const [elevated, setElevated] = useState(false);
 
     useEffect(() => {
-        const handleScroll = () => {
-            if (window.scrollY > 20) {
-                setScrolled(true);
-            } else {
-                setScrolled(false);
-            }
-        };
-        window.addEventListener('scroll', handleScroll);
-        return () => window.removeEventListener('scroll', handleScroll);
+        const onScroll = () => setElevated(window.scrollY > 8);
+        onScroll();
+        window.addEventListener("scroll", onScroll, { passive: true });
+        return () => window.removeEventListener("scroll", onScroll);
     }, []);
 
-    useEffect(() => {
-        const fetchCartCount = async () => {
-            if (user) {
-                try {
-                    const { data } = await api.get('/cart');
-                    setCartCount(data.items?.length || 0);
-                } catch (error) {
-                    // Silently fail if cart fetch fails (404 is expected if route doesn't exist or cart doesn't exist yet)
-                    if (error.response?.status !== 404) {
-                        console.error("Error fetching cart count:", error);
-                    }
-                    setCartCount(0);
-                }
-            } else {
-                setCartCount(0);
-            }
-        };
-        fetchCartCount();
-        // Refresh cart count every 10 seconds (reduced frequency)
-        const interval = setInterval(fetchCartCount, 10000);
-        return () => clearInterval(interval);
-    }, [user]);
-
-    const navLinks = [
-        { name: 'Home', path: '/' },
-        { name: 'Shop', path: '/shop' },
-        { name: 'About', path: '/about' },
-        { name: 'Contact', path: '/contact' },
-    ];
+    const submitSearch = (event) => {
+        event.preventDefault();
+        const q = term.trim();
+        if (!q) return;
+        setSearchOpen(false);
+        navigate(`/shop?keyword=${encodeURIComponent(q)}`);
+    };
 
     return (
-        <>
-            {/* Top Announcement Bar */}
-            <div className="fixed top-0 left-0 right-0 bg-black text-white text-center py-0.5 text-[10px] font-medium z-50 overflow-hidden">
-                <div className="animate-marquee whitespace-nowrap">
-                    <span className="mx-6">Opening Soon !!</span>
-                    <span className="mx-6">Opening Soon !!</span>
-                    <span className="mx-6">Opening Soon !!</span>
-                    <span className="mx-6">Opening Soon !!</span>
-                    <span className="mx-6">Opening Soon !!</span>
-                    <span className="mx-6">Opening Soon !!</span>
-                    <span className="mx-6">Opening Soon !!</span>
-                    <span className="mx-6">Opening Soon !!</span>
-                    <span className="mx-6">Opening Soon !!</span> <span className="mx-6">Opening Soon !!</span>
+        <header
+            className={cn(
+                "sticky top-0 z-50 bg-white/95 backdrop-blur transition-shadow",
+                elevated ? "shadow-[0_1px_0_0_var(--color-line),0_6px_18px_-12px_rgba(0,0,0,0.2)]" : "border-b border-line"
+            )}
+        >
+            {/* Thin promo strip, doubles as the free-shipping nudge. */}
+            <p className="bg-ink px-4 py-1.5 text-center text-[11px] font-semibold uppercase tracking-[0.12em] text-white">
+                Free shipping over ₹999 · 7-day easy returns
+            </p>
 
-                    <span className="mx-6">Opening Soon !!</span>
-                    <span className="mx-6">Opening Soon !!</span>
-                    <span className="mx-6">Opening Soon !!</span>
-                    <span className="mx-6">Opening Soon !!</span>
-                    <span className="mx-6">Opening Soon !!</span>
+            <div className="shell flex items-center gap-2 px-3 py-2.5 sm:px-6 lg:px-8">
+                <button
+                    type="button"
+                    onClick={onOpenMenu}
+                    className="-ml-1 flex h-11 w-11 items-center justify-center rounded-full text-ink hover:bg-surface-alt lg:hidden"
+                    aria-label="Open menu"
+                >
+                    <Menu size={22} />
+                </button>
 
-                    <span className="mx-6">Opening Soon !!</span>
+                <Link to="/" className="flex shrink-0 items-center gap-2" aria-label="Street Style India home">
+                    <img src="/logo.png" alt="Street Style India" className="h-9 w-auto sm:h-10" width="40" height="40" />
+                    <span className="hidden font-display text-[15px] leading-none tracking-tight sm:block">
+                        STREET STYLE
+                        <span className="block text-[10px] tracking-[0.3em] text-primary">INDIA</span>
+                    </span>
+                </Link>
 
-                    <span className="mx-6">Opening Soon !!</span>
-                    <span className="mx-6">Opening Soon !!</span>
-                    <span className="mx-6">Opening Soon !!</span>
-                    <span className="mx-6">Opening Soon !!</span> <span className="mx-6">Opening Soon !!</span>
+                <nav className="ml-6 hidden flex-1 items-center gap-6 lg:flex" aria-label="Main">
+                    {LINKS.map((link) => (
+                        <Link
+                            key={link.label}
+                            to={link.to}
+                            className="text-[13px] font-bold uppercase tracking-wider text-ink transition-colors hover:text-primary"
+                        >
+                            {link.label}
+                        </Link>
+                    ))}
+                </nav>
 
-                    <span className="mx-6">Opening Soon !!</span>
+                <form onSubmit={submitSearch} className="ml-auto hidden max-w-xs flex-1 lg:block">
+                    <label className="sr-only" htmlFor="desktop-search">
+                        Search products
+                    </label>
+                    <div className="relative">
+                        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true" />
+                        <input
+                            id="desktop-search"
+                            value={term}
+                            onChange={(e) => setTerm(e.target.value)}
+                            placeholder="Search for hoodies, tees…"
+                            className="field h-10 min-h-10 pl-9 text-sm"
+                        />
+                    </div>
+                </form>
 
-                    <span className="mx-6">Opening Soon !!</span> <span className="mx-6">Opening Soon !!</span> <span className="mx-6">Opening Soon !!</span> <span className="mx-6">Opening Soon !!</span>
+                <div className="ml-auto flex items-center gap-0.5 lg:ml-2">
+                    <button
+                        type="button"
+                        onClick={() => setSearchOpen((v) => !v)}
+                        className="flex h-11 w-11 items-center justify-center rounded-full text-ink hover:bg-surface-alt lg:hidden"
+                        aria-label="Search"
+                        aria-expanded={searchOpen}
+                    >
+                        <Search size={20} />
+                    </button>
 
-                    <span className="mx-6">Opening Soon !!</span>
-                    <span className="mx-6">Opening Soon !!</span>
-                    <span className="mx-6">Opening Soon !!</span>
-                    <span className="mx-6">Opening Soon !!</span> <span className="mx-6">Opening Soon !!</span>
-                    <span className="mx-6">Opening Soon !!</span>
-                    <span className="mx-6">Opening Soon !!</span> <span className="mx-6">Opening Soon !!</span>
-                    <span className="mx-6">Opening Soon !!</span>
-                    <span className="mx-6">Opening Soon !!</span>
-                    <span className="mx-6">Opening Soon !!</span>
-                    <span className="mx-6">Opening Soon !!</span>
-                    <span className="mx-6">Opening Soon !!</span>
-                    <span className="mx-6">Opening Soon !!</span>
-                    <span className="mx-6">Opening Soon !!</span>
-                    <span className="mx-6">Opening Soon !!</span>
+                    <Link
+                        to="/wishlist"
+                        className="relative hidden h-11 w-11 items-center justify-center rounded-full text-ink hover:bg-surface-alt sm:flex"
+                        aria-label={`Wishlist, ${wishlistCount} items`}
+                    >
+                        <Heart size={20} />
+                        {wishlistCount > 0 && (
+                            <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-primary" />
+                        )}
+                    </Link>
+
+                    <Link
+                        to={isAuthenticated ? "/profile" : "/login"}
+                        className="hidden h-11 w-11 items-center justify-center rounded-full text-ink hover:bg-surface-alt sm:flex"
+                        aria-label={isAuthenticated ? "Your account" : "Sign in"}
+                    >
+                        <User size={20} />
+                    </Link>
+
+                    <button
+                        type="button"
+                        onClick={openDrawer}
+                        className="relative flex h-11 w-11 items-center justify-center rounded-full text-ink hover:bg-surface-alt"
+                        aria-label={`Cart, ${count} items`}
+                    >
+                        <ShoppingBag size={20} />
+                        {count > 0 && (
+                            <span className="absolute right-0.5 top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-white">
+                                {count > 9 ? "9+" : count}
+                            </span>
+                        )}
+                    </button>
                 </div>
             </div>
-            <nav className={`fixed w-full z-40 transition-all duration-300 ${scrolled ? 'py-2 shadow-sm top-[18px]' : 'py-3 md:py-3 top-[18px]'}`}
-                style={{
-                    background: 'rgba(255, 255, 255, 0.75)',
-                    backdropFilter: 'blur(20px)',
-                    WebkitBackdropFilter: 'blur(20px)',
-                    borderBottom: scrolled ? '1px solid rgba(229, 231, 235, 0.5)' : 'none',
-                    paddingBottom: 'calc(0.75rem + 2px)',
-                    minHeight: 'auto'
-                }}
-            >
-                <div className="container mx-auto px-4 md:px-8 grid grid-cols-3 items-center min-w-0">
 
-                    {/* Left: Logo & Navigation (Desktop) */}
-                    <div className="flex justify-start items-center space-x-4">
-                        {/* Logo */}
-                        <Link to="/" className="flex-shrink-0" style={{ marginBottom: '2px' }}>
-                            <img
-                                src="/logo.png"
-                                alt="Street Style India Logo"
-                                className="h-9 md:h-16 w-auto object-cover"
-                                style={{ marginBottom: '2px' }}
-                                onError={(e) => {
-                                    // Fallback if logo doesn't exist
-                                    e.target.style.display = 'none';
-                                }}
-                            />
-                        </Link>
-                        <div className="hidden md:flex items-center space-x-8">
-                            {navLinks.map((link) => (
-                                <NavLink
-                                    key={link.name}
-                                    to={link.path}
-                                    className={({ isActive }) => `
-                            text-sm font-medium tracking-wide transition-colors hover:text-primary uppercase
-                            ${isActive ? 'text-primary' : (scrolled ? 'text-gray-800' : 'text-gray-900')}
-                        `}
-                                >
-                                    {link.name}
-                                </NavLink>
-                            ))}
-                        </div>
+            {searchOpen && (
+                <form onSubmit={submitSearch} className="border-t border-line px-3 py-2.5 lg:hidden">
+                    <label className="sr-only" htmlFor="mobile-search">
+                        Search products
+                    </label>
+                    <div className="relative">
+                        <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true" />
+                        <input
+                            id="mobile-search"
+                            value={term}
+                            onChange={(e) => setTerm(e.target.value)}
+                            placeholder="Search for hoodies, tees…"
+                            className="field pl-10"
+                            autoFocus
+                            autoComplete="off"
+                        />
                     </div>
-
-                    {/* Center: Brand Name */}
-                    <div className="flex justify-center min-w-0 overflow-hidden" style={{ marginBottom: '2px' }}>
-                        <Link to="/" className="flex flex-col items-center relative z-50 min-w-0">
-                            <h1 className="text-[15px] sm:text-xl md:text-3xl font-normal tracking-[0.08em] sm:tracking-[0.15em] md:tracking-[0.2em] transition-colors text-black whitespace-nowrap" style={{ fontFamily: 'Satisfy, cursive', marginBottom: '2px' }}>
-                                Street Style India
-                            </h1>
-                            <span className="text-[8px] sm:text-[10px] font-medium tracking-wider sm:tracking-widest uppercase absolute top-full mt-1 text-secondary">
-                                by Sameer & Indhu
-                            </span>
-                        </Link>
-                    </div>
-
-                    {/* Right: Icons */}
-                    <div className="flex justify-end items-center space-x-6">
-                        {/* Search */}
-                        <div className="relative hidden md:block group">
-                            <div className={`flex items-center border rounded-full px-3 py-1 transition-all ${searchOpen ? 'w-64 border-gray-300 bg-white' : 'w-8 border-transparent bg-transparent'}`}>
-                                <button onClick={() => setSearchOpen(!searchOpen)} className="focus:outline-none">
-                                    <Search size={20} className="text-gray-800 hover:text-primary transition-colors" />
-                                </button>
-                                <input
-                                    type="text"
-                                    placeholder="Search..."
-                                    className={`bg-transparent outline-none ml-2 text-sm w-full ${searchOpen ? 'block' : 'hidden'}`}
-                                />
-                            </div>
-                        </div>
-
-                        {/* Cart */}
-                        <Link to="/cart" className="relative group">
-                            <ShoppingBag size={20} className="text-gray-800 hover:text-primary transition-colors" />
-                            {cartCount > 0 && (
-                                <span className="absolute -top-1 -right-1 bg-primary text-white text-[10px] font-bold h-4 w-4 rounded-full flex items-center justify-center">
-                                    {cartCount}
-                                </span>
-                            )}
-                        </Link>
-
-                        {/* Profile */}
-                        <Link to="/profile" className="hidden md:block">
-                            <User size={20} className="text-gray-800 hover:text-primary transition-colors" />
-                        </Link>
-
-                        {/* Mobile Menu Button - Moved to top right */}
-                        <button
-                            className="md:hidden text-gray-800"
-                            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                        >
-                            {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
-                        </button>
-                    </div>
-                </div>
-
-                {/* Mobile Menu Dropdown */}
-                {mobileMenuOpen && (
-                    <div className="md:hidden absolute top-full left-0 w-full bg-white border-t border-gray-100 shadow-lg py-4 px-4 flex flex-col space-y-4 mt-0">
-                        {navLinks.map((link) => (
-                            <NavLink
-                                key={link.name}
-                                to={link.path}
-                                onClick={() => setMobileMenuOpen(false)}
-                                className={({ isActive }) => `
-                                text-base font-medium tracking-wide transition-colors uppercase py-2 border-b border-gray-50
-                                ${isActive ? 'text-primary' : 'text-gray-800'}
-                            `}
-                            >
-                                {link.name}
-                            </NavLink>
-                        ))}
-                    </div>
-                )}
-            </nav>
-        </>
+                </form>
+            )}
+        </header>
     );
 };
 
